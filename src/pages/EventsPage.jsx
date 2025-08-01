@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { fetchData, STORAGE_KEYS, getCurrentUserFromStorage } from "@/lib/storage";
+import { eventsAPI } from "@/lib/api";
+import { getCurrentUserFromStorage } from "@/lib/storage";
 
 const EventsPage = () => {
   const [events, setEvents] = useState([]);
@@ -26,8 +27,12 @@ const EventsPage = () => {
       setIsLoading(true);
       setError(null);
       try {
-        const data = await fetchData(STORAGE_KEYS.EVENTS);
-        setEvents(data || []);
+        const response = await eventsAPI.getAll();
+        if (response.success) {
+          setEvents(response.events || []);
+        } else {
+          setEvents([]);
+        }
       } catch (err) {
         console.error("Failed to fetch events data:", err);
         setError("Failed to load events data. Please try again later.");
@@ -95,6 +100,31 @@ const EventsPage = () => {
     return new Date(dateString).toLocaleTimeString(undefined, options);
   };
 
+  const getEventImage = (event) => {
+    // If event has a custom image, use it
+    if (event.imageUrl) {
+      return event.imageUrl;
+    }
+    
+    // Otherwise, return different images based on event type
+    switch (event.type?.toLowerCase()) {
+      case 'gala':
+      case 'alumni_reunion':
+        return "https://images.unsplash.com/photo-1649190800807-6f1d42a4bc05";
+      case 'workshop':
+      case 'seminar':
+        return "https://images.unsplash.com/photo-1515187029135-18ee286d815b";
+      case 'conference':
+        return "https://images.unsplash.com/photo-1540575467063-178a50c2df87";
+      case 'networking':
+        return "https://images.unsplash.com/photo-1552664730-d307ca884978";
+      case 'career_fair':
+        return "https://images.unsplash.com/photo-1522202176988-66273c2fd55f";
+      default:
+        return "https://images.unsplash.com/photo-1649190800807-6f1d42a4bc05";
+    }
+  };
+
   const renderEventCard = (event, isPast = false) => (
     <motion.div
       key={event.id}
@@ -105,16 +135,20 @@ const EventsPage = () => {
       <Card className="h-full flex flex-col">
         <div className="aspect-video w-full overflow-hidden rounded-t-lg relative">
           {isPast && <div className="absolute inset-0 bg-black/30 z-10"></div>}
-          <img alt={event.title || 'Event image'} className="w-full h-full object-cover" src={event.imageUrl || "https://images.unsplash.com/photo-1649190800807-6f1d42a4bc05"} />
+          <img 
+            alt={event.title || 'Event image'} 
+            className="w-full h-full object-cover" 
+            src={getEventImage(event)} 
+          />
           <div className="absolute top-0 left-0 m-3 px-2 py-1 text-white text-xs font-semibold rounded flex items-center gap-2">
             <span className={`${isPast ? 'bg-gray-700' : 'bg-primary'} px-2 py-1 rounded`}>
-              {isPast ? 'Past Event' : (event.type || 'Event')}
+              {isPast ? 'Past Event' : (event.type?.replace('_', ' ') || 'Event')}
             </span>
-            <span className={`${event.fee > 0 ? 'bg-green-600' : 'bg-blue-600'} px-2 py-1 rounded flex items-center gap-1`}>
-              {event.fee > 0 ? (
+            <span className={`${parseFloat(event.fee || 0) > 0 ? 'bg-green-600' : 'bg-blue-600'} px-2 py-1 rounded flex items-center gap-1`}>
+              {parseFloat(event.fee || 0) > 0 ? (
                 <>
                   <DollarSign className="h-3 w-3" />
-                  {event.fee.toFixed(2)}
+                  {parseFloat(event.fee).toFixed(2)}
                 </>
               ) : 'Free'}
             </span>
@@ -141,7 +175,7 @@ const EventsPage = () => {
           <p className="line-clamp-3 text-sm">{event.description || 'No description available.'}</p>
           <div className="mt-4 flex items-center text-sm text-muted-foreground">
             <Users className="mr-2 h-4 w-4" />
-            <span>{event.attendees?.length || 0} {isPast ? 'attended' : 'attending'}</span>
+                            <span>{event.attendees || 0} {isPast ? 'attended' : 'attending'}</span>
           </div>
         </CardContent>
         <CardFooter>
@@ -156,6 +190,12 @@ const EventsPage = () => {
   );
 
   const renderContent = (tabValue, isPastTab) => {
+    const tabEvents = filteredEvents.filter(event => {
+      const eventDate = new Date(event.date);
+      const now = new Date();
+      return isPastTab ? eventDate < now : eventDate >= now;
+    });
+
     if (isLoading) {
       return (
         <div className="flex justify-center items-center py-12">
@@ -175,10 +215,10 @@ const EventsPage = () => {
       );
     }
 
-    if (filteredEvents.length > 0) {
+    if (tabEvents.length > 0) {
       return (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredEvents.map(event => renderEventCard(event, isPastTab))}
+          {tabEvents.map(event => renderEventCard(event, isPastTab))}
         </div>
       );
     }
@@ -209,7 +249,7 @@ const EventsPage = () => {
             </Button>
           )}
           {!isPastTab && isAdmin && (
-            <Link to="/events/create">
+            <Link to="/create-event">
               <Button>Create Event</Button>
             </Link>
           )}
@@ -239,7 +279,7 @@ const EventsPage = () => {
               Filters {showFilters ? '(Hide)' : '(Show)'}
             </Button>
             {isAdmin && (
-              <Link to="/events/create">
+              <Link to="/create-event">
                 <Button disabled={isLoading}>
                   <Calendar className="mr-2 h-4 w-4" />
                   Create Event
@@ -278,9 +318,14 @@ const EventsPage = () => {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Types</SelectItem>
-                    <SelectItem value="in-person">In-Person</SelectItem>
-                    <SelectItem value="virtual">Virtual</SelectItem>
-                    <SelectItem value="hybrid">Hybrid</SelectItem>
+                    <SelectItem value="conference">Conference</SelectItem>
+                    <SelectItem value="workshop">Workshop</SelectItem>
+                    <SelectItem value="seminar">Seminar</SelectItem>
+                    <SelectItem value="networking">Networking</SelectItem>
+                    <SelectItem value="alumni_reunion">Alumni Reunion</SelectItem>
+                    <SelectItem value="career_fair">Career Fair</SelectItem>
+                    <SelectItem value="lecture">Lecture</SelectItem>
+                    <SelectItem value="other">Other</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

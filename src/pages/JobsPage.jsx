@@ -23,13 +23,43 @@ const JobsPage = () => {
   const { toast } = useToast();
   const canManageJobs = hasPermission(PERMISSIONS.MANAGE_JOBS);
 
+  // Helper function to parse requirements safely
+  const parseRequirements = (requirements) => {
+    if (!requirements) return [];
+    if (Array.isArray(requirements)) return requirements;
+    if (typeof requirements === 'string') {
+      try {
+        // Handle PostgreSQL array format: {"item1","item2","item3"}
+        if (requirements.startsWith('{') && requirements.endsWith('}')) {
+          // Remove the curly braces and split by comma
+          const content = requirements.slice(1, -1);
+          const items = content.split(',').map(item => {
+            // Remove quotes and trim
+            return item.replace(/^"/, '').replace(/"$/, '').trim();
+          }).filter(item => item.length > 0);
+          return items;
+        }
+        
+        // Try to parse as JSON first
+        const parsed = JSON.parse(requirements);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        // If not JSON, split by newlines
+        return requirements.split('\n').filter(req => req.trim());
+      }
+    }
+    return [];
+  };
+
   useEffect(() => {
       const loadJobs = async () => {
       setIsLoading(true);
       setError(null);
       try {
-        const data = await fetchData(STORAGE_KEYS.JOBS);
-        setJobs(data || []);
+        const response = await fetch('http://localhost:3002/api/jobs');
+        if (!response.ok) throw new Error('Failed to fetch jobs');
+        const data = await response.json();
+        setJobs(Array.isArray(data.jobs) ? data.jobs : []);
       } catch (err) {
         console.error("Failed to fetch jobs data:", err);
         setError("Failed to load job opportunities. Please try again later.");
@@ -51,7 +81,7 @@ const JobsPage = () => {
           job.title.toLowerCase().includes(term) ||
           job.company.toLowerCase().includes(term) ||
           job.description.toLowerCase().includes(term) ||
-          (job.requirements && job.requirements.some((req) => req.toLowerCase().includes(term)))
+          (parseRequirements(job.requirements).some((req) => req.toLowerCase().includes(term)))
       );
     }
 
@@ -210,15 +240,15 @@ const JobsPage = () => {
                     </CardHeader>
                     <CardContent className="flex-grow pt-4">
                       <p className="text-sm text-gray-600 dark:text-gray-300 line-clamp-3 mb-4">{job.description || 'No description.'}</p>
-                      {job.requirements && job.requirements.length > 0 && (
-                        <div>
+                      {parseRequirements(job.requirements).length > 0 && (
+                        <div className="mt-3">
                           <h4 className="text-sm font-medium mb-2 text-gray-700 dark:text-gray-200">Requirements:</h4>
                           <ul className="list-disc list-inside text-sm text-gray-600 dark:text-gray-300 space-y-1">
-                            {job.requirements.slice(0, 3).map((req, index) => (
+                            {parseRequirements(job.requirements).slice(0, 3).map((req, index) => (
                               <li key={index}>{req}</li>
                             ))}
-                            {job.requirements.length > 3 && (
-                              <li>+{job.requirements.length - 3} more requirements</li>
+                            {parseRequirements(job.requirements).length > 3 && (
+                              <li>+{parseRequirements(job.requirements).length - 3} more requirements</li>
                             )}
                           </ul>
                         </div>

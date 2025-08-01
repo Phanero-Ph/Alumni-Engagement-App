@@ -8,6 +8,7 @@ import useRegistrationLogic from "@/components/auth/RegistrationLogic";
 import PageTransition from "@/components/animations/PageTransition";
 import FormContainer from "@/components/auth/FormContainer";
 import RegistrationCard from "@/components/auth/RegistrationCard";
+import { usersAPI } from "@/lib/api";
 
 
 const RegisterPage = () => {
@@ -17,6 +18,7 @@ const RegisterPage = () => {
   
   const paymentStatus = searchParams.get("payment_status"); 
   const savedDataParam = searchParams.get("data");
+  const userId = searchParams.get("user_id");
 
   const initialFormData = {
     firstName: "",
@@ -51,7 +53,7 @@ const RegisterPage = () => {
         const parsedData = JSON.parse(decodeURIComponent(savedDataParam));
         const completeFormData = { ...initialFormData, ...parsedData, isGraduating: true };
         setFormData(completeFormData);
-        memoizedHandleSuccessfulRegistration(completeFormData, true);
+        memoizedHandleSuccessfulRegistration(completeFormData, true, false);
       } catch (error) {
         console.error("Error parsing saved data from URL:", error);
         toast({
@@ -61,19 +63,12 @@ const RegisterPage = () => {
         });
         navigate("/register", { replace: true });
       }
-    } else if (paymentStatus === "clearance_cancelled") {
-      toast({
-        title: "Payment Cancelled",
-        description: "Your alumni fee payment was cancelled. Please try again to complete registration.",
-        variant: "destructive"
-      });
-      if (savedDataParam) {
-        try {
-          const parsedData = JSON.parse(decodeURIComponent(savedDataParam));
-          setFormData(prev => ({ ...initialFormData, ...prev, ...parsedData, isGraduating: true }));
-        } catch (error) {
-          console.error("Error parsing saved data after cancellation:", error);
-        }
+    } else if (paymentStatus === "clearance_cancelled" && savedDataParam) {
+      try {
+        const parsedData = JSON.parse(decodeURIComponent(savedDataParam));
+        setFormData(prev => ({ ...initialFormData, ...prev, ...parsedData, isGraduating: true }));
+      } catch (error) {
+        console.error("Error parsing saved data after cancellation:", error);
       }
       navigate("/register", { replace: true });
     }
@@ -128,6 +123,12 @@ const RegisterPage = () => {
     
   };
 
+  const getButtonText = () => {
+    if (loading) return "Processing...";
+    if (formData.isGraduating) return "Proceed to Payment";
+    return "Register";
+  };
+
   return (
     <PageTransition>
       <FormContainer>
@@ -144,7 +145,7 @@ const RegisterPage = () => {
                 {loading ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 ) : (
-                  formData.isGraduating ? "Proceed to Payment" : "Register"
+                  getButtonText()
                 )}
               </Button>
             </div>

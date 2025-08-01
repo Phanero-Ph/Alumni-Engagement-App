@@ -5,6 +5,11 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer } fro
 const SurveyResults = ({ survey, responses }) => {
   if (!survey || !responses) return <p>No results to display.</p>;
 
+  // Parse questions if they come as a JSON string from the database
+  const questions = typeof survey.questions === 'string' 
+    ? JSON.parse(survey.questions) 
+    : survey.questions;
+
   const getResultsForQuestion = (question) => {
     const questionResponses = responses.map(r => r.answers[question.id]).filter(Boolean);
     
@@ -83,7 +88,7 @@ const SurveyResults = ({ survey, responses }) => {
         <CardDescription className="text-gray-600 dark:text-gray-300">Total Responses: {responses.length}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-8">
-        {survey.questions.map((q, index) => (
+        {questions.map((q, index) => (
           <div key={q.id} className="p-4 border-t border-gray-200 dark:border-slate-700">
             <h3 className="text-xl font-semibold mb-4 text-gray-800 dark:text-gray-200">{index + 1}. {q.text}</h3>
             {getResultsForQuestion(q)}

@@ -4,38 +4,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { User, LogOut, Settings, Bell, ShieldCheck } from 'lucide-react';
-import { fetchData, STORAGE_KEYS } from '@/lib/storage';
+import { authAPI } from '@/lib/api';
 
 const UserMenu = ({ onLinkClick, currentUser, handleLogout }) => {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   useEffect(() => {
-    const fetchNotificationsCount = async (userId) => {
-      if (!userId) {
-        setUnreadNotifications(0);
-        return;
-      }
-      const allNotifications = await fetchData(STORAGE_KEYS.NOTIFICATIONS) || [];
-      const userUnreadNotifications = allNotifications.filter(n => n.userId === userId && !n.read);
-      setUnreadNotifications(userUnreadNotifications.length);
-    };
-
-    const updateUserState = () => {
-      if(currentUser) {
-        fetchNotificationsCount(currentUser.id);
-      } else {
-        setUnreadNotifications(0);
-      }
-    };
-
-    updateUserState();
-    window.addEventListener('notificationsUpdate', updateUserState);
-    window.addEventListener('storage', updateUserState);
-
-    return () => {
-      window.removeEventListener('notificationsUpdate', updateUserState);
-      window.removeEventListener('storage', updateUserState);
-    };
+    // For now, set notifications to 0 since we haven't implemented notifications API yet
+    setUnreadNotifications(0);
   }, [currentUser]);
 
   if (!currentUser) {
@@ -60,7 +36,21 @@ const UserMenu = ({ onLinkClick, currentUser, handleLogout }) => {
           <Avatar className="h-10 w-10 border-2 border-primary dark:border-primary-light">
             <AvatarImage src={currentUser.profilePicture || `https://source.unsplash.com/random/100x100?person=${currentUser.id}`} alt={currentUser.name} />
             <AvatarFallback className="bg-primary-light text-primary-dark dark:bg-primary-dark dark:text-primary-light font-semibold">
-              {currentUser.name ? currentUser.name.split(' ').map(n=>n[0]).join('').toUpperCase() : "?"}
+              {(() => {
+                if (currentUser.name) {
+                  return currentUser.name.split(' ').map(n => n[0]).join('').toUpperCase();
+                }
+                if (currentUser.first_name && currentUser.last_name) {
+                  return `${currentUser.first_name[0]}${currentUser.last_name[0]}`.toUpperCase();
+                }
+                if (currentUser.first_name) {
+                  return currentUser.first_name[0].toUpperCase();
+                }
+                if (currentUser.email) {
+                  return currentUser.email[0].toUpperCase();
+                }
+                return '?';
+              })()}
             </AvatarFallback>
           </Avatar>
           {unreadNotifications > 0 && (
@@ -71,7 +61,17 @@ const UserMenu = ({ onLinkClick, currentUser, handleLogout }) => {
       <DropdownMenuContent className="w-60 bg-white dark:bg-slate-800 shadow-xl rounded-lg border dark:border-slate-700 p-1" align="end" forceMount>
         <DropdownMenuLabel className="font-normal px-3 py-2.5">
           <div className="flex flex-col space-y-1">
-            <p className="text-sm font-semibold leading-none text-gray-900 dark:text-gray-50">{currentUser.name}</p>
+            <p className="text-sm font-semibold leading-none text-gray-900 dark:text-gray-50">
+              {(() => {
+                if (currentUser.name) return currentUser.name;
+                if (currentUser.first_name && currentUser.last_name) {
+                  return `${currentUser.first_name} ${currentUser.last_name}`;
+                }
+                if (currentUser.first_name) return currentUser.first_name;
+                if (currentUser.email) return currentUser.email.split('@')[0];
+                return 'User';
+              })()}
+            </p>
             <p className="text-xs leading-none text-gray-500 dark:text-gray-400">{currentUser.email}</p>
           </div>
         </DropdownMenuLabel>

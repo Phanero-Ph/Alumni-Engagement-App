@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Plus, Edit, Trash, Calendar, ArrowRight } from "lucide-react";
 import { motion } from "framer-motion";
 import EditNewsDialog from "@/components/news/EditNewsDialog";
-import { fetchData, saveData, STORAGE_KEYS } from "@/lib/storage";
 import { useToast } from "@/components/ui/use-toast";
 import { usePermissions, PERMISSIONS } from "@/lib/permissions";
 
@@ -18,12 +17,18 @@ const NewsPage = () => {
   const canManageNews = hasPermission(PERMISSIONS.MANAGE_NEWS);
 
   useEffect(() => {
-    loadNews();
+    fetchNews();
   }, []);
 
-  const loadNews = () => {
-    const data = fetchData(STORAGE_KEYS.NEWS) || [];
-    setNewsArticles(Array.isArray(data) ? data.sort((a, b) => new Date(b.date) - new Date(a.date)) : []);
+  const fetchNews = async () => {
+    try {
+      const response = await fetch('http://localhost:3002/api/news');
+      const data = await response.json();
+      setNewsArticles(Array.isArray(data.news) ? data.news : []);
+    } catch (error) {
+      toast({ title: 'Error', description: 'Failed to load news', variant: 'destructive' });
+      setNewsArticles([]);
+    }
   };
 
   const handleEdit = (article) => {
@@ -42,14 +47,22 @@ const NewsPage = () => {
     }
     if (window.confirm("Are you sure you want to delete this article?")) {
       try {
-        const updatedNews = newsArticles.filter(article => article.id !== articleId);
-        await saveData(STORAGE_KEYS.NEWS, updatedNews);
-        setNewsArticles(updatedNews);
+        const response = await fetch(`http://localhost:3002/api/news/${articleId}`, {
+          method: 'DELETE',
+        });
+        
+        if (!response.ok) {
+          throw new Error('Failed to delete article');
+        }
+        
+        // Refresh the news list after successful deletion
+        fetchNews();
         toast({
           title: "Success",
           description: "Article deleted successfully",
         });
       } catch (error) {
+        console.error('Delete error:', error);
         toast({
           title: "Error",
           description: "Failed to delete article",
@@ -72,7 +85,7 @@ const NewsPage = () => {
     setIsDialogOpen(false);
     setSelectedArticle(null);
     if (success) {
-      loadNews();
+      fetchNews();
     }
   };
 
@@ -106,15 +119,22 @@ const NewsPage = () => {
               <Card className="group h-full overflow-hidden hover:shadow-xl transition-all duration-300 bg-white dark:bg-slate-800">
                 <div className="aspect-video overflow-hidden">
                   <img
-                    src={article.imageUrl}
+                    src={article.image || article.image_url || 'https://via.placeholder.com/400x225/cccccc/666666?text=No+Image'}
                     alt={article.title}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    onError={(e) => {
+                      e.target.src = 'https://via.placeholder.com/400x225/cccccc/666666?text=No+Image';
+                    }}
                   />
                 </div>
                 <CardContent className="p-6">
                   <div className="flex items-center text-sm text-gray-500 dark:text-gray-400 mb-3">
                     <Calendar className="h-4 w-4 mr-2" />
-                    {new Date(article.date).toLocaleDateString("en-US", {
+                    {article.date ? new Date(article.date).toLocaleDateString("en-US", {
+                      year: "numeric",
+                      month: "long",
+                      day: "numeric"
+                    }) : new Date(article.created_at).toLocaleDateString("en-US", {
                       year: "numeric",
                       month: "long",
                       day: "numeric"
@@ -124,7 +144,7 @@ const NewsPage = () => {
                     {article.title}
                   </h3>
                   <p className="text-gray-600 dark:text-gray-300 mb-6 line-clamp-3">
-                    {article.summary}
+                    {article.content?.substring(0, 150)}...
                   </p>
                   <div className="flex items-center justify-between mt-auto pt-4 border-t border-gray-100 dark:border-slate-700">
                     <Link 

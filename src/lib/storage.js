@@ -21,9 +21,11 @@ export const STORAGE_KEYS = {
 
 export const saveData = (key, data) => {
   try {
+    console.log(`Saving data for key "${key}":`, data); // Debug log
     localStorage.setItem(key, JSON.stringify(data));
     const customEvent = new CustomEvent('storageUpdate', { detail: { key, data } });
     window.dispatchEvent(customEvent);
+    console.log(`Successfully saved data for key "${key}"`); // Debug log
     return true;
   } catch (error) {
     console.error(`Error saving data for key "${key}":`, error);
@@ -34,6 +36,7 @@ export const saveData = (key, data) => {
 export const fetchData = (key) => {
   try {
     const data = localStorage.getItem(key);
+    console.log(`Fetching data for key "${key}":`, data ? JSON.parse(data) : null); // Debug log
     return data ? JSON.parse(data) : null;
   } catch (error) {
     console.error(`Error fetching data for key "${key}":`, error);
@@ -54,10 +57,25 @@ export const removeData = (key) => {
 };
 
 export const getCurrentUserFromStorage = () => {
+  // Check for the new JWT-based user storage first
+  const currentUser = localStorage.getItem('current_user');
+  if (currentUser) {
+    try {
+      return JSON.parse(currentUser);
+    } catch (error) {
+      console.error('Error parsing current user from storage:', error);
+      return null;
+    }
+  }
+  
+  // Fallback to old storage format for backward compatibility
   return fetchData(STORAGE_KEYS.CURRENT_USER);
 };
 
 export const clearCurrentUserFromStorage = () => {
+  // Clear both new and old storage formats
+  localStorage.removeItem('current_user');
+  localStorage.removeItem('auth_token');
   return removeData(STORAGE_KEYS.CURRENT_USER);
 };
 

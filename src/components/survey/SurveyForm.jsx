@@ -13,6 +13,11 @@ const SurveyForm = ({ survey, onSubmit }) => {
   const [answers, setAnswers] = useState({});
   const { toast } = useToast();
 
+  // Parse questions if they come as a JSON string from the database
+  const questions = typeof survey.questions === 'string' 
+    ? JSON.parse(survey.questions) 
+    : survey.questions;
+
   const handleAnswerChange = (questionId, value) => {
     setAnswers(prev => ({ ...prev, [questionId]: value }));
   };
@@ -32,7 +37,7 @@ const SurveyForm = ({ survey, onSubmit }) => {
     e.preventDefault();
     
     // Simple validation
-    for (const question of survey.questions) {
+    for (const question of questions) {
       if (!answers[question.id] || (Array.isArray(answers[question.id]) && answers[question.id].length === 0)) {
         toast({
           title: "Incomplete Survey",
@@ -54,7 +59,7 @@ const SurveyForm = ({ survey, onSubmit }) => {
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-8">
-          {survey.questions.map((q, index) => (
+          {questions.map((q, index) => (
             <div key={q.id} className="space-y-3 p-4 border-l-4 border-primary/50 bg-gray-50 dark:bg-slate-700/30 rounded-r-lg">
               <Label className="text-lg font-semibold text-gray-800 dark:text-gray-200">
                 {index + 1}. {q.text}

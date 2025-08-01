@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { fetchData, saveData, STORAGE_KEYS } from "@/lib/storage";
+import { usersAPI } from "@/lib/api";
 import { useToast } from "@/components/ui/use-toast";
 import { chapters as chapterList } from "@/lib/sampleData"; 
 import { Loader2 } from "lucide-react";
@@ -16,12 +16,14 @@ const EditProfileDialog = ({ profile, onProfileUpdate, chapters: propChapters })
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [chapters, setChapters] = useState(propChapters || chapterList);
 
-  const initialFormState = useCallback(() => ({
-    firstName: profile?.firstName || "",
-    surname: profile?.surname || "",
+  const initialFormState = useCallback(() => {
+    console.log('🔍 [EditProfileDialog] Initializing form with profile:', profile);
+    return {
+      firstName: profile?.name?.split(' ')[0] || "",
+      surname: profile?.name?.split(' ').slice(1).join(' ') || "",
     middleName: profile?.middleName || "",
     uniqueIdNumber: profile?.uniqueIdNumber || "",
-    phone: profile?.contactInfo?.phone || profile?.phone || "",
+      phone: profile?.phone || "",
     email: profile?.email || "",
     matricNumber: profile?.matricNumber || "",
     alumniId: profile?.alumniId || "",
@@ -32,21 +34,22 @@ const EditProfileDialog = ({ profile, onProfileUpdate, chapters: propChapters })
     degree: profile?.degree || "",
     graduationYear: profile?.graduationYear || "",
     dateOfBirth: profile?.dateOfBirth ? profile.dateOfBirth.split("T")[0] : "",
-    address: profile?.contactInfo?.address || profile?.address || "",
-    city: profile?.contactInfo?.city || profile?.city || "",
-    state: profile?.contactInfo?.state || profile?.state || "",
-    country: profile?.contactInfo?.country || profile?.country || "",
+      address: profile?.address || "",
+      city: profile?.city || "",
+      state: profile?.state || "",
+      country: profile?.country || "",
     chapter: profile?.chapter || "other",
     bio: profile?.bio || "",
-    company: profile?.professionalInfo?.company || profile?.company || "",
-    position: profile?.professionalInfo?.position || profile?.position || "",
-    location: profile?.professionalInfo?.location || profile?.location || "",
-    linkedin: profile?.contactInfo?.linkedin || profile?.linkedin || "",
-    twitter: profile?.contactInfo?.twitter || profile?.twitter || "",
-    skills: profile?.skills || [],
+      company: profile?.company || "",
+      position: profile?.position || "",
+      location: profile?.professionalInfo?.location || "",
+      linkedin: profile?.linkedin || "",
+      twitter: profile?.twitter || "",
+      skills: Array.isArray(profile?.skills) ? profile.skills.join(', ') : (profile?.skills || ""),
     profilePicture: profile?.profilePicture || "",
     profileVisibility: profile?.profileVisibility || "public",
-  }), [profile]);
+    };
+  }, [profile]);
 
   const [formData, setFormData] = useState(initialFormState);
   const [isOpen, setIsOpen] = useState(false);
@@ -60,12 +63,7 @@ const EditProfileDialog = ({ profile, onProfileUpdate, chapters: propChapters })
   useEffect(() => {
     const fetchChapters = async () => {
         if (!propChapters) {
-            const storedChapters = await fetchData(STORAGE_KEYS.CHAPTERS);
-            if (storedChapters && storedChapters.length > 0) {
-                setChapters(storedChapters);
-            } else {
                 setChapters(chapterList); 
-            }
         }
     };
     fetchChapters();
@@ -75,31 +73,41 @@ const EditProfileDialog = ({ profile, onProfileUpdate, chapters: propChapters })
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      const alumni = await fetchData(STORAGE_KEYS.ALUMNI) || [];
-      const updatedUserData = {
-        ...profile,
-        firstName: formData.firstName,
-        surname: formData.surname,
-        middleName: formData.middleName,
-        uniqueIdNumber: formData.uniqueIdNumber,
-        name: `${formData.firstName || ""} ${formData.middleName || ""} ${formData.surname || ""}`.replace(/\s+/g, ' ').trim(),
-        email: formData.email,
-        matricNumber: formData.matricNumber,
-        alumniId: formData.alumniId,
-        affiliation: formData.affiliation,
-        gender: formData.gender,
+      // Handle profile picture - if it's a base64 data URL, we need to handle it differently
+      let profilePictureUrl = formData.profilePicture;
+      
+      // If it's a base64 data URL, we'll keep it as is for now
+      // In a real app, you'd upload this to a file storage service
+      if (profilePictureUrl && profilePictureUrl.startsWith('data:')) {
+        // For now, we'll store the base64 data URL directly
+        // In production, you'd upload this to S3, Cloudinary, etc.
+        console.log('Profile picture is base64 data URL');
+      } else if (!profilePictureUrl) {
+        // If no profile picture provided, use a default or keep existing
+        profilePictureUrl = profile?.profile_picture || `https://source.unsplash.com/random/100x100?person=${profile.id}`;
+      }
+
+      // Prepare update data for API
+      const updateData = {
+        first_name: formData.firstName,
+        last_name: formData.surname,
         faculty: formData.faculty,
         department: formData.department,
-        degree: formData.degree,
-        graduationYear: formData.graduationYear,
-        dateOfBirth: formData.dateOfBirth,
-        chapter: formData.chapter,
+        graduation_year: formData.graduationYear,
+        matric_number: formData.matricNumber,
         bio: formData.bio,
-        profilePicture: formData.profilePicture,
-        skills: Array.isArray(formData.skills) ? formData.skills : (formData.skills ? formData.skills.split(',').map(s => s.trim()) : []),
-        profileVisibility: formData.profileVisibility,
-        contactInfo: {
-          ...(profile?.contactInfo || {}),
+        profile_picture: profilePictureUrl,
+        // New fields
+        middle_name: formData.middleName,
+        unique_id_number: formData.uniqueIdNumber,
+        chapter: formData.chapter,
+        gender: formData.gender,
+        date_of_birth: formData.dateOfBirth,
+        affiliation: formData.affiliation,
+        alumni_id: formData.alumniId,
+        degree: formData.degree,
+        profile_visibility: formData.profileVisibility,
+        contact_info: {
           phone: formData.phone,
           address: formData.address,
           city: formData.city,
@@ -108,47 +116,54 @@ const EditProfileDialog = ({ profile, onProfileUpdate, chapters: propChapters })
           linkedin: formData.linkedin,
           twitter: formData.twitter,
         },
-        professionalInfo: {
-          ...(profile?.professionalInfo || {}),
+        professional_info: {
           company: formData.company,
           position: formData.position,
           location: formData.location,
         },
-        phone: formData.phone,
-        address: formData.address,
-        city: formData.city,
-        state: formData.state,
-        country: formData.country,
-        company: formData.company,
-        position: formData.position,
-        location: formData.location,
-        linkedin: formData.linkedin,
-        twitter: formData.twitter,
+        skills: Array.isArray(formData.skills) ? formData.skills : (formData.skills ? formData.skills.split(',').map(s => s.trim()) : []),
       };
       
-      const updatedAlumni = alumni.map((alum) =>
-        alum.id === profile.id ? updatedUserData : alum
-      );
+      console.log('🔍 [EditProfileDialog] Sending update data:', updateData);
+      
+      // Update via API
+      await usersAPI.update(profile.id, updateData);
 
-      const success = await saveData(STORAGE_KEYS.ALUMNI, updatedAlumni);
-      if (success) {
         toast({
           title: "Success",
           description: "Profile updated successfully!",
           className: "bg-green-500 text-white"
         });
-        if (onProfileUpdate) onProfileUpdate(updatedUserData);
-        
-        const currentUser = await fetchData(STORAGE_KEYS.CURRENT_USER);
-        if (currentUser && currentUser.id === profile.id) {
-          const { password, ...currentUserWithoutPassword } = updatedUserData;
-          await saveData(STORAGE_KEYS.CURRENT_USER, currentUserWithoutPassword);
-          window.dispatchEvent(new CustomEvent('userUpdate', { detail: currentUserWithoutPassword }));
-        }
-        setIsOpen(false); 
-      } else {
-        throw new Error("Failed to save data.");
+      
+      if (onProfileUpdate) {
+        // Create updated profile object for callback
+        const updatedProfile = {
+          ...profile,
+          first_name: formData.firstName,
+          last_name: formData.surname,
+          faculty: formData.faculty,
+          department: formData.department,
+          graduation_year: formData.graduationYear,
+          matric_number: formData.matricNumber,
+          bio: formData.bio,
+          profile_picture: profilePictureUrl,
+          middle_name: formData.middleName,
+          unique_id_number: formData.uniqueIdNumber,
+          chapter: formData.chapter,
+          gender: formData.gender,
+          date_of_birth: formData.dateOfBirth,
+          affiliation: formData.affiliation,
+          alumni_id: formData.alumniId,
+          degree: formData.degree,
+          profile_visibility: formData.profileVisibility,
+          contact_info: updateData.contact_info,
+          professional_info: updateData.professional_info,
+          skills: updateData.skills,
+        };
+        onProfileUpdate(updatedProfile);
       }
+      
+      setIsOpen(false); 
     } catch (error) {
       console.error("Error updating profile:", error);
       toast({
@@ -226,13 +241,13 @@ const EditProfileDialog = ({ profile, onProfileUpdate, chapters: propChapters })
             isSubmitting={isSubmitting}
           />
 
-          <DialogFooter className="flex flex-col sm:flex-row justify-end gap-2 pt-6 border-t border-gray-200 dark:border-gray-700">
-            <Button type="button" variant="outline" onClick={() => setIsOpen(false)} disabled={isSubmitting} className="dark:text-gray-300 dark:border-slate-600 dark:hover:bg-slate-700">
+          <DialogFooter className="pt-6 border-t border-gray-200 dark:border-gray-700">
+            <Button type="button" variant="outline" onClick={() => setIsOpen(false)} disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting} className="min-w-[120px] bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600 text-white">
+            <Button type="submit" disabled={isSubmitting} className="bg-primary hover:bg-primary/90 text-primary-foreground">
               {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {isSubmitting ? "Saving..." : "Save Changes"}
+              {isSubmitting ? "Updating..." : "Update Profile"}
             </Button>
           </DialogFooter>
         </form>

@@ -67,6 +67,7 @@ const DataInitializer = ({ children }) => {
           { key: STORAGE_KEYS.JOBS, sample: sampleJobs, checkFn: (d) => !d || d.length === 0 },
           { key: STORAGE_KEYS.COMMUNITY_POSTS, sample: sampleCommunityPosts, checkFn: (d) => !d || d.length === 0 },
           { key: STORAGE_KEYS.NOTIFICATIONS, sample: sampleNotifications, checkFn: (d) => !d || d.length === 0 },
+          { key: STORAGE_KEYS.ELECTIONS, sample: [], checkFn: (d) => !d || d.length === 0 },
         ];
 
         for (const { key, sample, checkFn } of dataKeysAndSamples) {

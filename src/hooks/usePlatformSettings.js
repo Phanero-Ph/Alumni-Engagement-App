@@ -13,8 +13,10 @@ const DEFAULT_NAV_LINKS_BASE = [
   { id: "news", name: "News", path: "/news", isVisible: true, order: 4 },
   { id: "jobs", name: "Job Board", path: "/jobs", isVisible: true, order: 5 },
   { id: "community", name: "Community", path: "/community", isVisible: true, order: 6 },
+  { id: "elections", name: "Elections", path: "/elections", isVisible: true, order: 7 },
 ];
-const ADMIN_NAV_LINK_BASE = { id: "admin", name: "Admin", path: "/admin", isAdminOnly: true, isProtected: true, isVisible: true, order: 7 };
+const ADMIN_NAV_LINK_BASE = { id: "admin", name: "Admin", path: "/admin", isAdminOnly: true, isProtected: true, isVisible: true, order: 8 };
+const ADMIN_ELECTIONS_LINK = { id: "elections-admin", name: "Elections", path: "/admin#elections", isAdminOnly: true, isProtected: true, isVisible: true, order: 9 };
 
 const DEFAULT_GIVE_BUTTON = {
   text: "Give",
@@ -38,8 +40,8 @@ const DEFAULT_PAYMENT_SETTINGS = {
   paymentGatewayName: "Stripe",
 };
 
-const mergeAndSortNavLinks = (loadedLinks, defaultBaseLinks, adminLinkBase) => {
-  const defaultMap = new Map([...defaultBaseLinks, adminLinkBase].map(link => [link.id, link]));
+const mergeAndSortNavLinks = (loadedLinks, defaultBaseLinks, adminLinkBase, adminElectionsLink) => {
+  const defaultMap = new Map([...defaultBaseLinks, adminLinkBase, adminElectionsLink].map(link => [link.id, link]));
   let mergedLinks = [];
 
   if (loadedLinks && loadedLinks.length > 0) {
@@ -61,14 +63,21 @@ const mergeAndSortNavLinks = (loadedLinks, defaultBaseLinks, adminLinkBase) => {
       }
     });
   } else {
-    mergedLinks = [...defaultBaseLinks, adminLinkBase].map(link => ({ ...link, isVisible: link.isVisible === undefined ? true : link.isVisible }));
+    mergedLinks = [...defaultBaseLinks, adminLinkBase, adminElectionsLink].map(link => ({ ...link, isVisible: link.isVisible === undefined ? true : link.isVisible }));
   }
   
+  // Always ensure admin and elections-admin links are visible for admin
   const adminLinkIndex = mergedLinks.findIndex(link => link.id === adminLinkBase.id);
   if (adminLinkIndex !== -1) {
     mergedLinks[adminLinkIndex] = { ...mergedLinks[adminLinkIndex], ...adminLinkBase, isVisible: true };
   } else {
      mergedLinks.push({ ...adminLinkBase, isVisible: true });
+  }
+  const adminElectionsIndex = mergedLinks.findIndex(link => link.id === adminElectionsLink.id);
+  if (adminElectionsIndex !== -1) {
+    mergedLinks[adminElectionsIndex] = { ...mergedLinks[adminElectionsIndex], ...adminElectionsLink, isVisible: true };
+  } else {
+     mergedLinks.push({ ...adminElectionsLink, isVisible: true });
   }
   
   return mergedLinks.sort((a, b) => (a.order || 99) - (b.order || 99));
@@ -80,7 +89,7 @@ export const usePlatformSettings = () => {
   const [logoUrl, setLogoUrl] = useState(DEFAULT_LOGO);
   const [siteTitleColor, setSiteTitleColor] = useState(DEFAULT_TITLE_COLOR);
   const [siteTitleLastWordColor, setSiteTitleLastWordColor] = useState(DEFAULT_TITLE_LAST_WORD_COLOR);
-  const [navLinks, setNavLinks] = useState(mergeAndSortNavLinks([], DEFAULT_NAV_LINKS_BASE, ADMIN_NAV_LINK_BASE));
+  const [navLinks, setNavLinks] = useState(mergeAndSortNavLinks([], DEFAULT_NAV_LINKS_BASE, ADMIN_NAV_LINK_BASE, ADMIN_ELECTIONS_LINK));
   const [giveButtonConfig, setGiveButtonConfig] = useState(DEFAULT_GIVE_BUTTON);
   const [navMenuSettings, setNavMenuSettings] = useState(DEFAULT_NAV_MENU_SETTINGS);
   const [paymentSettings, setPaymentSettings] = useState(DEFAULT_PAYMENT_SETTINGS);
@@ -93,7 +102,7 @@ export const usePlatformSettings = () => {
       setSiteTitleColor(settings.siteTitleColor || DEFAULT_TITLE_COLOR);
       setSiteTitleLastWordColor(settings.siteTitleLastWordColor || DEFAULT_TITLE_LAST_WORD_COLOR);
       
-      const finalNavLinks = mergeAndSortNavLinks(settings.navLinks, DEFAULT_NAV_LINKS_BASE, ADMIN_NAV_LINK_BASE);
+      const finalNavLinks = mergeAndSortNavLinks(settings.navLinks, DEFAULT_NAV_LINKS_BASE, ADMIN_NAV_LINK_BASE, ADMIN_ELECTIONS_LINK);
       setNavLinks(finalNavLinks);
 
       setGiveButtonConfig(settings.giveButton ? { ...DEFAULT_GIVE_BUTTON, ...settings.giveButton } : DEFAULT_GIVE_BUTTON);
@@ -104,7 +113,7 @@ export const usePlatformSettings = () => {
       setLogoUrl(DEFAULT_LOGO);
       setSiteTitleColor(DEFAULT_TITLE_COLOR);
       setSiteTitleLastWordColor(DEFAULT_TITLE_LAST_WORD_COLOR);
-      setNavLinks(mergeAndSortNavLinks([], DEFAULT_NAV_LINKS_BASE, ADMIN_NAV_LINK_BASE));
+      setNavLinks(mergeAndSortNavLinks([], DEFAULT_NAV_LINKS_BASE, ADMIN_NAV_LINK_BASE, ADMIN_ELECTIONS_LINK));
       setGiveButtonConfig(DEFAULT_GIVE_BUTTON);
       setNavMenuSettings(DEFAULT_NAV_MENU_SETTINGS);
       setPaymentSettings(DEFAULT_PAYMENT_SETTINGS);

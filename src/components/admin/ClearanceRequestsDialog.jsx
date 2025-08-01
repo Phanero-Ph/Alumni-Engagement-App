@@ -115,12 +115,23 @@ const ClearanceRequestsDialog = ({ open, onOpenChange, onRequestsUpdated, isTabC
 
   const content = (
     <>
+      {!isTabContent && (
       <DialogHeader>
         <DialogTitle className="text-2xl font-bold text-gray-800 dark:text-gray-100">Pending Clearance Requests</DialogTitle>
         <DialogDescription className="text-gray-600 dark:text-gray-400">
           Review and approve/reject clearance requests from graduating students. Payment must be confirmed before approval.
         </DialogDescription>
       </DialogHeader>
+      )}
+
+      {isTabContent && (
+        <div className="mb-6">
+          <h2 className="text-2xl font-bold text-gray-800 dark:text-gray-100">Pending Clearance Requests</h2>
+          <p className="text-gray-600 dark:text-gray-400 mt-2">
+            Review and approve/reject clearance requests from graduating students. Payment must be confirmed before approval.
+          </p>
+        </div>
+      )}
 
       {!canApproveClearance && isTabContent && (
         <div className="mt-6 p-6 bg-yellow-50 dark:bg-yellow-900/30 border border-yellow-300 dark:border-yellow-700 rounded-lg text-center">

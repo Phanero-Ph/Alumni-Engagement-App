@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Edit, CheckSquare, UserPlus } from "lucide-react";
+import { ArrowLeft, Edit, CheckSquare, UserPlus, Users } from "lucide-react";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
@@ -13,6 +13,7 @@ import CheckInDialog from "@/components/events/CheckInDialog";
 import EventInformationDisplay from "@/components/events/EventInformationDisplay";
 import EventActions from "@/components/events/EventActions";
 import EventSidebarDetails from "@/components/events/EventSidebarDetails";
+import EventAttendeesDialog from "@/components/admin/EventAttendeesDialog";
 
 const EventDetailsPage = () => {
   const { id } = useParams();
@@ -24,27 +25,33 @@ const EventDetailsPage = () => {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isGuestDialogOpen, setIsGuestDialogOpen] = useState(false);
   const [isCheckInDialogOpen, setIsCheckInDialogOpen] = useState(false);
+  const [isAttendeesDialogOpen, setIsAttendeesDialogOpen] = useState(false);
+  const [rsvpStatus, setRsvpStatus] = useState({ hasRSVPed: false, checkedIn: false });
   const currentUser = getCurrentUserFromStorage();
   const isAdmin = currentUser?.role === "admin";
   const isOrganizer = currentUser?.id === event?.organizerId;
   const canEdit = isAdmin || isOrganizer;
   const isPastEvent = event ? new Date(event.date) < new Date() : false;
   const canCheckIn = canEdit && !isPastEvent;
-  const isAttending = event?.attendees?.some(attendee => 
-    typeof attendee === 'string' ? attendee === currentUser?.id : attendee.id === currentUser?.id
-  );
 
   const loadEventAndAttendees = useCallback(async () => {
     setLoading(true);
     try {
-      const events = fetchData(STORAGE_KEYS.EVENTS) || [];
-      const alumni = fetchData(STORAGE_KEYS.ALUMNI) || [];
-      
-      if (!Array.isArray(events)) {
-        throw new Error("Invalid events data");
+      // Fetch event from backend API
+      const response = await fetch(`http://localhost:3002/api/events/${id}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Event not found');
       }
 
-      const foundEvent = events.find(e => e.id === id);
+      const data = await response.json();
+      const foundEvent = data.event;
+
       if (!foundEvent) {
         toast({
           title: "Error",
@@ -55,26 +62,30 @@ const EventDetailsPage = () => {
         return;
       }
 
-      const attendeeDetails = isAdmin ? (foundEvent.attendees || []).map(attendee => {
-        if (typeof attendee === 'string') {
-          const alumnus = alumni.find(a => a.id === attendee);
-          return {
-            ...(alumnus || { id: attendee, name: "Unknown User", email: "N/A" }),
-            isGuest: false,
-            checkedIn: foundEvent.checkedInAttendees?.includes(attendee)
-          };
+      // Check RSVP status if user is logged in
+      const currentUser = getCurrentUserFromStorage();
+      if (currentUser) {
+        try {
+          const token = localStorage.getItem('auth_token');
+          const rsvpResponse = await fetch(`http://localhost:3002/api/events/${id}/rsvp-status`, {
+            method: 'GET',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+            },
+          });
+
+          if (rsvpResponse.ok) {
+            const rsvpData = await rsvpResponse.json();
+            setRsvpStatus(rsvpData);
+          }
+        } catch (error) {
+          // ignore
         }
-        return {
-          ...attendee,
-          isGuest: true,
-          checkedIn: foundEvent.checkedInAttendees?.includes(attendee.id)
-        };
-      }) : [];
+      }
 
       setEvent(foundEvent);
-      setAttendees(attendeeDetails);
     } catch (error) {
-      console.error("Failed to load event:", error);
       toast({
         title: "Error",
         description: "Could not load event details.",
@@ -84,134 +95,13 @@ const EventDetailsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [id, navigate, toast, isAdmin]);
+  }, [id, navigate, toast]);
 
   useEffect(() => {
     loadEventAndAttendees();
   }, [loadEventAndAttendees]);
 
-  const handleExportRSVP = () => {
-    try {
-      const exportData = attendees.map(attendee => ({
-        'First Name': attendee.firstName || attendee.name?.split(' ')[0] || '',
-        'Last Name': attendee.surname || (attendee.name?.split(' ').slice(1).join(' ')) || '',
-        'Email': attendee.email,
-        'Type': attendee.isGuest ? 'Guest' : 'Member',
-        'Status': attendee.checkedIn ? 'Checked In' : 'Not Checked In'
-      }));
-
-      const success = exportToExcel(
-        exportData,
-        `${event.title.replace(/[^a-zA-Z0-9]/g, '_')}_attendees`,
-        'Attendees'
-      );
-
-      if (success) {
-        toast({
-          title: "Success",
-          description: "RSVP list exported successfully"
-        });
-      } else {
-        throw new Error("Export failed");
-      }
-    } catch (error) {
-      console.error("Export error:", error);
-      toast({
-        title: "Error",
-        description: "Failed to export RSVP list",
-        variant: "destructive"
-      });
-    }
-  };
-  
-  const processPayment = async (paymentEvent, paymentData, user) => {
-    if (paymentEvent.fee > 0) {
-      const paymentType = 'event_fee';
-      const successQueryParam = 'event_payment_success';
-      const cancelQueryParam = 'event_payment_cancelled';
-      
-      if (paymentEvent.paymentMethod === "stripe") {
-        if (!paymentEvent.stripePriceId) {
-          throw new Error("Stripe Price ID is not configured for this event.");
-        }
-        await createCheckoutSession(paymentEvent.stripePriceId, 1, paymentData, successQueryParam, cancelQueryParam);
-      } else if (paymentEvent.paymentUrl) {
-        let paymentLink = paymentEvent.paymentUrl;
-        if (!paymentLink.startsWith('http://') && !paymentLink.startsWith('https://')) {
-          paymentLink = `https://${paymentLink}`;
-        }
-        const params = new URLSearchParams();
-        params.append('client_reference_id', paymentData.id);
-        params.append('user_id', paymentData.id);
-        if (paymentData.email) {
-          params.append('prefilled_email', paymentData.email);
-          params.append('email', paymentData.email);
-        }
-        params.append('payment_type', paymentType);
-        params.append('event_id', paymentEvent.id);
-        params.append('success_url', `${window.location.origin}${window.location.pathname}?payment_status=${successQueryParam}&event_id=${paymentEvent.id}&user_id=${paymentData.id}`);
-        params.append('cancel_url', `${window.location.origin}${window.location.pathname}?payment_status=${cancelQueryParam}&event_id=${paymentEvent.id}&user_id=${paymentData.id}`);
-        
-        paymentLink += (paymentLink.includes('?') ? '&' : '?') + params.toString();
-        window.location.href = paymentLink;
-      } else {
-        throw new Error("No valid payment method configured for this event.");
-      }
-    }
-  };
-
-
-  const handleGuestSubmit = async (guestData) => {
-    try {
-      const events = fetchData(STORAGE_KEYS.EVENTS);
-      const eventIndex = events.findIndex(e => e.id === event.id);
-      if (eventIndex === -1) throw new Error("Event not found during guest RSVP.");
-
-      const updatedEventData = { ...events[eventIndex] };
-      const newGuestWithId = { ...guestData, id: `guest_${Date.now()}`, isGuest: true };
-      updatedEventData.attendees = [...updatedEventData.attendees, newGuestWithId];
-      
-      events[eventIndex] = updatedEventData;
-      saveData(STORAGE_KEYS.EVENTS, events);
-      setEvent(updatedEventData);
-      
-      toast({
-        title: "Guest RSVP Successful",
-        description: `${guestData.name} has been added to the RSVP list.`,
-      });
-
-      await processPayment(updatedEventData, newGuestWithId, currentUser);
-
-      const alumni = fetchData(STORAGE_KEYS.ALUMNI);
-      const updatedAttendeeDetails = updatedEventData.attendees.map(attendee => {
-        if (typeof attendee === 'string') {
-          const alumnus = alumni.find(a => a.id === attendee);
-          return {
-            ...(alumnus || { id: attendee, name: "Unknown User", email: "N/A" }),
-            isGuest: false,
-            checkedIn: updatedEventData.checkedInAttendees?.includes(attendee)
-          };
-        }
-        return {
-          ...attendee,
-          isGuest: true, // Ensure this is correctly set for new guests
-          checkedIn: updatedEventData.checkedInAttendees?.includes(attendee.id)
-        };
-      });
-      setAttendees(updatedAttendeeDetails);
-
-    } catch (error) {
-      console.error("Guest RSVP error:", error);
-      toast({
-        title: "Guest RSVP Error",
-        description: error.message || "Failed to add guest. Please try again.",
-        variant: "destructive",
-      });
-      throw error; // Re-throw for the dialog to handle
-    }
-  };
-
-  const handleRSVP = async () => {
+    const handleRSVP = async () => {
     if (!currentUser) {
       toast({
         title: "Login Required",
@@ -222,59 +112,152 @@ const EventDetailsPage = () => {
       return;
     }
 
-    try {
-      const events = fetchData(STORAGE_KEYS.EVENTS);
-      const eventIndex = events.findIndex(e => e.id === event.id);
-      if (eventIndex === -1) throw new Error("Event not found during RSVP.");
-
-      const updatedEventData = { ...events[eventIndex] };
-      const currentIsAttending = updatedEventData.attendees.some(att => typeof att === 'string' ? att === currentUser.id : att.id === currentUser.id);
-
-      if (currentIsAttending) {
-        updatedEventData.attendees = updatedEventData.attendees.filter(att => typeof att === 'string' ? att !== currentUser.id : att.id !== currentUser.id);
-        toast({
-          title: "RSVP Cancelled",
-          description: "You have cancelled your RSVP."
-        });
-      } else {
-        updatedEventData.attendees = [...updatedEventData.attendees, currentUser.id];
-        toast({
-          title: "RSVP Confirmed",
-          description: "You have successfully RSVP'd to the event."
-        });
-         await processPayment(updatedEventData, currentUser, currentUser);
-      }
-      
-      events[eventIndex] = updatedEventData;
-      saveData(STORAGE_KEYS.EVENTS, events);
-      setEvent(updatedEventData);
-
-      const alumni = fetchData(STORAGE_KEYS.ALUMNI);
-       const updatedAttendeeDetails = updatedEventData.attendees.map(attendee => {
-        if (typeof attendee === 'string') {
-          const alumnus = alumni.find(a => a.id === attendee);
-          return {
-            ...(alumnus || { id: attendee, name: "Unknown User", email: "N/A" }),
-            isGuest: false,
-            checkedIn: updatedEventData.checkedInAttendees?.includes(attendee)
-          };
-        }
-        return {
-          ...attendee,
-          isGuest: true,
-          checkedIn: updatedEventData.checkedInAttendees?.includes(attendee.id)
-        };
-      });
-      setAttendees(updatedAttendeeDetails);
-
-
-    } catch (error) {
-      console.error("RSVP error:", error);
+    // Check if user has a valid token
+    const token = localStorage.getItem('auth_token');
+    if (!token) {
       toast({
-        title: "Error",
-        description: error.message || "Failed to process RSVP. Please try again.",
+        title: "Authentication Error",
+        description: "Please log in again to continue.",
         variant: "destructive"
       });
+      navigate("/login");
+      return;
+    }
+
+    try {
+      // Use the current event state instead of trying to find it in local storage
+      if (!event) {
+        throw new Error("Event not found during RSVP.");
+      }
+
+      // Use the RSVP status from state
+      const currentIsAttending = rsvpStatus.hasRSVPed;
+
+      // Call backend API
+      const response = await fetch(`http://localhost:3002/api/events/${event.id}/rsvp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          action: currentIsAttending ? 'cancel' : 'rsvp'
+        })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        
+        if (response.status === 401) {
+          toast({
+            title: "Authentication Error",
+            description: "Please log in again to continue.",
+            variant: "destructive"
+          });
+          navigate("/login");
+          return;
+        }
+        
+        if (response.status === 402 && errorData.paymentRequired) {
+          // Handle payment required
+          if (errorData.paymentUrl) {
+            const paymentUrl = new URL(errorData.paymentUrl);
+            paymentUrl.searchParams.set('event_id', errorData.eventId);
+            paymentUrl.searchParams.set('user_id', errorData.userId);
+            paymentUrl.searchParams.set('amount', errorData.amount);
+            paymentUrl.searchParams.set('return_url', window.location.href);
+            
+            window.open(paymentUrl.toString(), '_blank');
+            toast({
+              title: "Payment Required",
+              description: "Please complete payment to RSVP for this event. You will be redirected to the payment page.",
+            });
+            return;
+          } else {
+            toast({
+              title: "Payment Required",
+              description: "This event requires payment but no payment link is configured. Please contact the organizer.",
+              variant: "destructive"
+            });
+            return;
+          }
+        }
+        
+        throw new Error(errorData.error || 'Failed to update RSVP status');
+      }
+
+      const result = await response.json();
+      
+      // Update event state with new attendees
+      const updatedEvent = {
+        ...event,
+        attendees: result.attendees
+      };
+      
+      // Update RSVP status
+      setRsvpStatus({
+        hasRSVPed: result.isAttending,
+        checkedIn: rsvpStatus.checkedIn
+      });
+      
+      // Update local storage for consistency
+      const events = fetchData(STORAGE_KEYS.EVENTS) || [];
+      const eventIndex = events.findIndex(e => e.id === event.id);
+      if (eventIndex !== -1) {
+        events[eventIndex] = updatedEvent;
+        saveData(STORAGE_KEYS.EVENTS, events);
+      }
+      
+      setEvent(updatedEvent);
+      
+      // Reload attendees for admin view
+      if (isAdmin) {
+        const alumni = fetchData(STORAGE_KEYS.ALUMNI) || [];
+        // attendees is an integer count, not an array
+        setAttendees([]); // TODO: Implement when we have attendee details
+      }
+
+      toast({
+        title: "Success",
+        description: result.message
+      });
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update RSVP status",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const handleGuestRSVP = async (guestData) => {
+    try {
+      console.log('🔍 [EventDetailsPage] Submitting guest RSVP:', guestData);
+      
+      const token = localStorage.getItem('auth_token');
+      const response = await fetch(`http://localhost:3002/api/events/${event.id}/guest-rsvp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ guestData })
+      });
+
+      const data = await response.json();
+      console.log('🔍 [EventDetailsPage] Guest RSVP response:', data);
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to add guest');
+      }
+
+      // Refresh the event data to show updated attendee count
+      await loadEventAndAttendees();
+      
+      return data;
+    } catch (error) {
+      console.error('🔍 [EventDetailsPage] Guest RSVP error:', error);
+      throw error;
     }
   };
 
@@ -297,13 +280,60 @@ const EventDetailsPage = () => {
     const userId = queryParams.get('user_id') || queryParams.get('client_reference_id');
 
     if (eventId === id && userId) {
-      if (paymentStatus === 'event_payment_success') {
+      if (paymentStatus === 'event_payment_success' || paymentStatus === 'success') {
+        // Confirm payment with backend
+        handlePaymentConfirmation(eventId, userId);
+      }
+    }
+  }, [id]);
+
+  const handlePaymentConfirmation = async (eventId, userId) => {
+    try {
+      const token = localStorage.getItem('auth_token');
+      const response = await fetch(`http://localhost:3002/api/events/${eventId}/confirm-payment`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      if (response.ok) {
+        const result = await response.json();
         toast({
-          title: "Payment Successful",
-          description: "Your payment for the event was successful.",
-          className: "bg-green-500 text-white"
+          title: "Payment Confirmed",
+          description: result.message,
         });
-        loadEventAndAttendees(); 
+        
+        // Refresh event data
+        await loadEventAndAttendees();
+      } else {
+        const errorData = await response.json();
+        toast({
+          title: "Payment Error",
+          description: errorData.error || "Failed to confirm payment",
+          variant: "destructive"
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Payment Error",
+        description: "Failed to confirm payment. Please contact support.",
+        variant: "destructive"
+      });
+    }
+  };
+
+  useEffect(() => {
+    const queryParams = new URLSearchParams(window.location.search);
+    const paymentStatus = queryParams.get('payment_status');
+    const eventId = queryParams.get('event_id');
+    const userId = queryParams.get('user_id') || queryParams.get('client_reference_id');
+
+    if (eventId === id && userId) {
+      if (paymentStatus === 'event_payment_success' || paymentStatus === 'success') {
+        // Confirm payment with backend
+        handlePaymentConfirmation(eventId, userId);
       } else if (paymentStatus === 'event_payment_cancelled') {
         toast({
           title: "Payment Cancelled",
@@ -315,7 +345,6 @@ const EventDetailsPage = () => {
       navigate(newUrl, { replace: true });
     }
   }, [id, navigate, toast, loadEventAndAttendees]);
-
 
   if (loading) {
     return (
@@ -348,6 +377,12 @@ const EventDetailsPage = () => {
           Back to Events
         </Button>
         <div className="flex gap-2">
+          {isAdmin && (
+            <Button onClick={() => setIsAttendeesDialogOpen(true)} variant="outline" className="dark:text-gray-300 dark:border-slate-600 dark:hover:bg-slate-700">
+              <Users className="mr-2 h-4 w-4" />
+              View Attendees
+            </Button>
+          )}
           {canCheckIn && (
             <Button onClick={() => setIsCheckInDialogOpen(true)} variant="outline" className="dark:text-gray-300 dark:border-slate-600 dark:hover:bg-slate-700">
               <CheckSquare className="mr-2 h-4 w-4" />
@@ -378,9 +413,12 @@ const EventDetailsPage = () => {
             />
             <EventActions
               isPastEvent={isPastEvent}
-              isAttending={isAttending}
+              isAttending={rsvpStatus.hasRSVPed}
+              hasPaid={rsvpStatus.paymentStatus === 'paid'}
               handleRSVP={handleRSVP}
               handleOpenGuestDialog={() => setIsGuestDialogOpen(true)}
+              event={event}
+              currentUser={currentUser}
             />
           </motion.div>
         </div>
@@ -395,7 +433,8 @@ const EventDetailsPage = () => {
               event={event} 
               attendees={attendees} 
               isAdmin={isAdmin} 
-              handleExportRSVP={handleExportRSVP} 
+              handleExportRSVP={() => {}} // You can implement export logic if needed
+              currentUser={currentUser}
             />
           </motion.div>
         </div>
@@ -417,7 +456,7 @@ const EventDetailsPage = () => {
         <GuestRSVPDialog
           isOpen={isGuestDialogOpen}
           onClose={() => setIsGuestDialogOpen(false)}
-          onSubmit={handleGuestSubmit}
+          onSubmit={handleGuestRSVP}
           event={event}
         />
       )}
@@ -428,9 +467,18 @@ const EventDetailsPage = () => {
           onClose={() => setIsCheckInDialogOpen(false)}
           event={event}
           onEventUpdated={(updatedEvent) => {
-             setEvent(updatedEvent);
-             loadEventAndAttendees();
+            setEvent(updatedEvent);
+            setAttendees([]); // TODO: Implement when we have attendee details
           }}
+        />
+      )}
+      
+      {isAttendeesDialogOpen && (
+        <EventAttendeesDialog
+          isOpen={isAttendeesDialogOpen}
+          onClose={() => setIsAttendeesDialogOpen(false)}
+          eventId={event.id}
+          eventTitle={event.title}
         />
       )}
     </div>

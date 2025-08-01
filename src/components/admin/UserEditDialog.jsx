@@ -6,7 +6,8 @@ import { useToast } from "@/components/ui/use-toast";
 import { countries, getCountryStates, getCountryCode } from "@/lib/locationData";
 import { chapters as chapterList } from "@/lib/sampleData";
 import { Loader2 } from "lucide-react";
-import { ALL_ADMIN_ROLES, usePermissions } from "@/lib/permissions";
+import { ALL_ADMIN_ROLES, usePermissions, PERMISSIONS } from "@/lib/permissions";
+import { usersAPI } from '@/lib/api';
 
 import UserEditPersonalInfoSection from "@/components/admin/user-edit-sections/UserEditPersonalInfoSection";
 import UserEditContactInfoSection from "@/components/admin/user-edit-sections/UserEditContactInfoSection";
@@ -21,7 +22,7 @@ const UserEditDialog = ({ isOpen, onClose, user, onUserUpdate }) => {
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [chapters, setChapters] = useState(chapterList);
-  const { currentUser: loggedInAdmin, hasPermission: adminHasPermission, PERMISSIONS } = usePermissions();
+  const { currentUser: loggedInAdmin, hasPermission: adminHasPermission } = usePermissions();
   
   const initialFormState = useCallback(() => ({
     firstName: user?.firstName || "",
@@ -56,6 +57,8 @@ const UserEditDialog = ({ isOpen, onClose, user, onUserUpdate }) => {
     isGraduating: user?.isGraduating || false,
     membershipFeePaid: user?.membershipFeePaid || false,
     membershipExpiryDate: user?.membershipExpiryDate ? user.membershipExpiryDate.split("T")[0] : "",
+    password: "",
+    confirmPassword: "",
   }), [user]);
 
   const [formData, setFormData] = useState(initialFormState);
@@ -97,12 +100,70 @@ const UserEditDialog = ({ isOpen, onClose, user, onUserUpdate }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!user || !user.id) {
-      toast({ title: "Error", description: "No user selected for editing.", variant: "destructive" });
-      return;
-    }
     setIsSubmitting(true);
     try {
+      if (!user) {
+        // Creating a new user
+        if (!formData.password || !formData.confirmPassword) {
+          toast({ title: "Error", description: "Password fields are required.", variant: "destructive" });
+          setIsSubmitting(false);
+          return;
+        }
+        if (formData.password !== formData.confirmPassword) {
+          toast({ title: "Error", description: "Passwords do not match.", variant: "destructive" });
+          setIsSubmitting(false);
+          return;
+        }
+        // Call backend API to create user
+        const userData = {
+          email: formData.email,
+          password: formData.password,
+          firstName: formData.firstName,
+          surname: formData.surname,
+          middleName: formData.middleName,
+          role: formData.role || 'alumni',
+          faculty: formData.faculty,
+          department: formData.department,
+          graduationYear: formData.graduationYear,
+          matricNumber: formData.matricNumber,
+          bio: formData.bio,
+          contactInfo: {
+            phone: formData.phone,
+            address: formData.address,
+            city: formData.city,
+            state: formData.state,
+            country: formData.country,
+          },
+          professionalInfo: {
+            company: formData.company,
+            position: formData.position,
+            location: formData.location,
+          },
+          skills: [],
+          profilePicture: null,
+          chapter: formData.chapter,
+          gender: formData.gender,
+          dateOfBirth: formData.dateOfBirth,
+          affiliation: formData.affiliation,
+          alumniId: formData.alumniId,
+          degree: formData.degree,
+          profileVisibility: formData.profileVisibility,
+          adminRole: formData.adminRole,
+        };
+        
+        console.log('[FRONTEND] Sending user data:', userData);
+        await usersAPI.create(userData);
+        toast({ title: "Success", description: "User created successfully!" });
+        if (onUserUpdate) onUserUpdate();
+        onClose();
+        setIsSubmitting(false);
+        return;
+      }
+      if (!user || !user.id) {
+        toast({ title: "Error", description: "No user selected for editing.", variant: "destructive" });
+        setIsSubmitting(false);
+        return;
+      }
       const alumni = await fetchData(STORAGE_KEYS.ALUMNI) || [];
       const updatedUserData = {
         ...user, 
@@ -205,7 +266,7 @@ const UserEditDialog = ({ isOpen, onClose, user, onUserUpdate }) => {
     }
   };
 
-  if (!isOpen || !user) return null;
+  if (!isOpen) return null;
 
   const canAssignAdminRoles = adminHasPermission(PERMISSIONS.ASSIGN_ADMIN_ROLES);
 
@@ -213,7 +274,7 @@ const UserEditDialog = ({ isOpen, onClose, user, onUserUpdate }) => {
     <Dialog open={isOpen} onOpenChange={() => !isSubmitting && onClose()}>
       <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto p-6 bg-white dark:bg-slate-900 rounded-lg shadow-xl">
         <DialogHeader className="pb-4 border-b border-gray-200 dark:border-gray-700">
-          <DialogTitle className="text-2xl font-semibold text-gray-800 dark:text-gray-100">Edit User: {user.name || `${formData.firstName} ${formData.surname}`}</DialogTitle>
+          <DialogTitle className="text-2xl font-semibold text-gray-800 dark:text-gray-100">Edit User: {user ? `${formData.firstName} ${formData.surname}` : "New User"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-6 py-4">
           
@@ -266,6 +327,33 @@ const UserEditDialog = ({ isOpen, onClose, user, onUserUpdate }) => {
                 <UserEditAdminRoleSection formData={formData} handleSelectChange={handleSelectChange} isSubmitting={isSubmitting} allAdminRoles={ALL_ADMIN_ROLES} />
               </div>
             </details>
+          )}
+          
+          {!user && (
+            <div className="space-y-4">
+              <div>
+                <label className="block font-medium mb-1">Password</label>
+                <input
+                  type="password"
+                  name="password"
+                  className="input w-full border rounded px-3 py-2"
+                  value={formData.password || ""}
+                  onChange={handleChange}
+                  required
+                />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Confirm Password</label>
+                <input
+                  type="password"
+                  name="confirmPassword"
+                  className="input w-full border rounded px-3 py-2"
+                  value={formData.confirmPassword || ""}
+                  onChange={handleChange}
+                  required
+                />
+              </div>
+            </div>
           )}
           
           <DialogFooter className="flex flex-col sm:flex-row justify-end gap-2 pt-6 border-t border-gray-200 dark:border-gray-700">

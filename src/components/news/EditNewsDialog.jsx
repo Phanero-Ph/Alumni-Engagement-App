@@ -14,29 +14,47 @@ const EditNewsDialog = ({ isOpen, onClose, article, isEditing }) => {
     title: "",
     date: new Date().toISOString().split('T')[0],
     content: "",
-    summary: "",
-    imageUrl: "",
+    image_url: "",
   });
   const [imagePreview, setImagePreview] = useState("");
 
   useEffect(() => {
     if (isOpen) {
       if (article && isEditing) {
+        // Convert date to YYYY-MM-DD format for the input field
+        let formattedDate = new Date().toISOString().split('T')[0]; // Default to today
+        if (article.date) {
+          // If article has a date, convert it to the correct format without timezone issues
+          const dateObj = new Date(article.date);
+          const year = dateObj.getFullYear();
+          const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+          const day = String(dateObj.getDate()).padStart(2, '0');
+          formattedDate = `${year}-${month}-${day}`;
+        } else if (article.created_at) {
+          // If no date but has created_at, use that
+          const dateObj = new Date(article.created_at);
+          const year = dateObj.getFullYear();
+          const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+          const day = String(dateObj.getDate()).padStart(2, '0');
+          formattedDate = `${year}-${month}-${day}`;
+        }
+        
+        console.log('Article data:', article);
+        console.log('Formatted date:', formattedDate);
+        
         setFormData({
           title: article.title || "",
-          date: article.date || new Date().toISOString().split('T')[0],
+          date: formattedDate,
           content: article.content || "",
-          summary: article.summary || "",
-          imageUrl: article.imageUrl || "",
+          image_url: article.image || article.image_url || "",
         });
-        setImagePreview(article.imageUrl || "");
+        setImagePreview(article.image || article.image_url || "");
       } else {
         setFormData({
           title: "",
           date: new Date().toISOString().split('T')[0],
           content: "",
-          summary: "",
-          imageUrl: "",
+          image_url: "",
         });
         setImagePreview("");
       }
@@ -46,19 +64,14 @@ const EditNewsDialog = ({ isOpen, onClose, article, isEditing }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
+    console.log('🔍 [EditNewsDialog] Starting form submission');
+    console.log('🔍 [EditNewsDialog] Form data:', formData);
+    console.log('🔍 [EditNewsDialog] Image preview:', imagePreview);
+    
     if (!formData.title.trim()) {
       toast({
         title: "Missing Title",
         description: "Please enter a title for the article",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!formData.summary.trim()) {
-      toast({
-        title: "Missing Summary",
-        description: "Please enter a summary for the article",
         variant: "destructive",
       });
       return;
@@ -73,56 +86,112 @@ const EditNewsDialog = ({ isOpen, onClose, article, isEditing }) => {
       return;
     }
 
-    if (!imagePreview) {
-      toast({
-        title: "Missing Image",
-        description: "Please upload an image for the article",
-        variant: "destructive",
-      });
-      return;
-    }
+    // Image is optional - if no image is provided, we'll use a default placeholder
+    const imageToUse = imagePreview || 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=800&h=600&fit=crop';
+    
+    console.log('🔍 [EditNewsDialog] Image to use:', imageToUse);
 
     setIsSubmitting(true);
 
     try {
-      const existingNews = fetchData(STORAGE_KEYS.NEWS) || [];
-      const newsArticle = {
-        id: isEditing && article ? article.id : `news_${Date.now()}`,
-        title: formData.title.trim(),
-        date: formData.date,
-        content: formData.content.trim(),
-        summary: formData.summary.trim(),
-        imageUrl: imagePreview,
-        createdAt: isEditing && article ? article.createdAt : new Date().toISOString(),
-      };
-
-      let updatedNews;
       if (isEditing && article) {
-        updatedNews = existingNews.map(news => 
-          news.id === article.id ? newsArticle : news
-        );
-      } else {
-        updatedNews = [newsArticle, ...existingNews];
-      }
-
-      const savedSuccessfully = saveData(STORAGE_KEYS.NEWS, updatedNews);
-      
-      if (savedSuccessfully) {
-        toast({
-          title: "Success",
-          description: `Article ${isEditing ? 'updated' : 'created'} successfully`,
+        // Update existing news
+        const token = localStorage.getItem('auth_token');
+        console.log('🔍 [EditNewsDialog] Updating news with token:', token ? 'Present' : 'Missing');
+        
+        const response = await fetch(`http://localhost:3002/api/news/${article.id}`, {
+          method: 'PUT',
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            title: formData.title.trim(),
+            content: formData.content.trim(),
+            author: 'Admin',
+            category: 'General',
+            image: imageToUse,
+            tags: null,
+            published: true,
+            created_by: 4
+          })
         });
-        onClose(true);
+        
+        console.log('🔍 [EditNewsDialog] Update response status:', response.status);
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error('🔍 [EditNewsDialog] Update error:', errorText);
+          throw new Error(`Failed to update news: ${errorText}`);
+        }
       } else {
-        throw new Error("Failed to save data to localStorage.");
+        // Create new news
+        const token = localStorage.getItem('auth_token');
+        console.log('🔍 [EditNewsDialog] Creating news with token:', token ? 'Present' : 'Missing');
+        
+        const requestBody = {
+          title: formData.title.trim(),
+          content: formData.content.trim(),
+          author: 'Admin',
+          category: 'General',
+          image: imageToUse,
+          tags: null,
+          published: true,
+          created_by: 4
+        };
+        
+        console.log('🔍 [EditNewsDialog] Request body:', requestBody);
+        
+        const response = await fetch('http://localhost:3002/api/news', {
+          method: 'POST',
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify(requestBody)
+        });
+        
+        console.log('🔍 [EditNewsDialog] Create response status:', response.status);
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error('🔍 [EditNewsDialog] Create error:', errorText);
+          throw new Error(`Failed to save news: ${errorText}`);
+        }
       }
+      toast({
+        title: "Success",
+        description: `Article ${isEditing ? 'updated' : 'created'} successfully`,
+      });
+      onClose(true);
     } catch (error) {
-      console.error('Error saving news:', error);
+      console.error('🔍 [EditNewsDialog] Error saving news:', error);
       toast({
         title: "Error",
         description: "Failed to save article. Please try again.",
         variant: "destructive",
       });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!isEditing || !article) return;
+    if (!window.confirm('Are you sure you want to delete this article?')) return;
+    setIsSubmitting(true);
+    try {
+              const token = localStorage.getItem('auth_token');
+      const response = await fetch(`http://localhost:3002/api/news/${article.id}`, { 
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      if (!response.ok) throw new Error('Failed to delete news');
+      toast({ title: 'Success', description: 'Article deleted successfully' });
+      onClose(true);
+    } catch (error) {
+      console.error('Error deleting news:', error);
+      toast({ title: 'Error', description: 'Failed to delete article', variant: 'destructive' });
     } finally {
       setIsSubmitting(false);
     }
@@ -183,25 +252,13 @@ const EditNewsDialog = ({ isOpen, onClose, article, isEditing }) => {
 
             <div>
               <label className="text-sm font-medium mb-2 block">Date *</label>
+              {console.log('Rendering date input with value:', formData.date)}
               <Input
                 type="date"
                 name="date"
                 value={formData.date}
                 onChange={handleChange}
                 className="w-full"
-                disabled={isSubmitting}
-                required
-              />
-            </div>
-
-            <div>
-              <label className="text-sm font-medium mb-2 block">Summary *</label>
-              <Textarea
-                name="summary"
-                value={formData.summary}
-                onChange={handleChange}
-                placeholder="Brief summary of the article"
-                className="w-full resize-none"
                 disabled={isSubmitting}
                 required
               />
@@ -221,7 +278,7 @@ const EditNewsDialog = ({ isOpen, onClose, article, isEditing }) => {
             </div>
 
             <div>
-              <label className="text-sm font-medium mb-2 block">Image *</label>
+              <label className="text-sm font-medium mb-2 block">Image (Optional)</label>
               <div className="flex justify-center mb-4">
                 <div className="relative w-full">
                   <Input
@@ -263,6 +320,16 @@ const EditNewsDialog = ({ isOpen, onClose, article, isEditing }) => {
             >
               Cancel
             </Button>
+            {isEditing && article && (
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={handleDelete}
+                disabled={isSubmitting}
+              >
+                Delete
+              </Button>
+            )}
             <Button 
               type="submit" 
               disabled={isSubmitting} 

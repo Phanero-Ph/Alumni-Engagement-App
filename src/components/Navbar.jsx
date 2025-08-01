@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Menu, X, Bell, CreditCard, Sun, Moon } from "lucide-react";
 import { AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import { getCurrentUserFromStorage, removeData, STORAGE_KEYS, getUnreadNotificationsCount, fetchData, saveData } from "@/lib/storage";
 import { useToast } from "@/components/ui/use-toast";
 import DesktopNavLinks from "@/components/nav/DesktopNavLinks";
 import UserMenu from "@/components/nav/UserMenu";
@@ -19,8 +18,7 @@ const Navbar = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { user: authUser, signOut } = useAuth();
-  const [currentUser, setCurrentUser] = useState(null);
+  const { user: currentUser, logout } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
   const [isPayingMembership, setIsPayingMembership] = useState(false);
   const { theme, setTheme } = useTheme();
@@ -41,65 +39,26 @@ const Navbar = () => {
     setTheme(theme === 'light' ? 'dark' : 'light');
   };
 
-  const loadCurrentUser = useCallback(() => {
-    const userFromStorage = getCurrentUserFromStorage();
-    setCurrentUser(userFromStorage);
-    if (userFromStorage) {
-      setUnreadCount(getUnreadNotificationsCount(userFromStorage.id));
-    }
-  }, []);
-
   useEffect(() => {
-    loadCurrentUser();
-
-    const handleStorageChange = (e) => {
-      if (e.key === STORAGE_KEYS.CURRENT_USER || e.key === STORAGE_KEYS.ALUMNI || e.type === 'storageUpdate' || e.type === 'userUpdate') {
-        loadCurrentUser();
-      }
-      if (e.key === STORAGE_KEYS.NOTIFICATIONS || e.type === 'storageUpdate' || e.type === 'notificationsUpdate') {
-        const userForNotifs = getCurrentUserFromStorage();
-        if (userForNotifs) {
-          setUnreadCount(getUnreadNotificationsCount(userForNotifs.id));
-        }
-      }
-    };
-    
-    window.addEventListener('storage', handleStorageChange);
-    window.addEventListener('storageUpdate', handleStorageChange);
-    window.addEventListener('userUpdate', handleStorageChange);
-    window.addEventListener('notificationsUpdate', handleStorageChange); 
-    return () => {
-      window.removeEventListener('storage', handleStorageChange);
-      window.removeEventListener('storageUpdate', handleStorageChange);
-      window.removeEventListener('userUpdate', handleStorageChange);
-      window.removeEventListener('notificationsUpdate', handleStorageChange);
-    };
-  }, [loadCurrentUser]);
+    // Set unread count to 0 for now since notifications API not implemented
+    setUnreadCount(0);
+  }, [currentUser]);
 
   const isAdminUser = currentUser?.role === "admin" || currentUser?.userType === "admin" || currentUser?.adminRole;
   const needsToPayMembership = currentUser && currentUser.userType === 'alumni' && currentUser.alumniStatus !== 'active' && !currentUser.isGraduating;
 
-  const handleLogout = async () => {
-    try {
-      await signOut();
-      removeData(STORAGE_KEYS.CURRENT_USER);
-      setCurrentUser(null);
+  const handleLogout = () => {
+    logout();
       setUnreadCount(0);
-      window.dispatchEvent(new CustomEvent('userUpdate', { detail: null }));
       toast({
         title: "Logged out successfully",
         description: "You have been logged out of your account.",
         duration: 3000,
       });
       navigate("/");
-    } catch (error) {
-      toast({
-        title: "Logout Failed",
-        description: "Could not log you out. Please try again.",
-        variant: "destructive",
-      });
-    }
   };
+
+
 
   const handlePayMembership = async () => {
     if (!currentUser) return;
@@ -259,11 +218,11 @@ const Navbar = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-20 items-center">
           <div className="flex items-center">
-            <Link to="/" className="flex-shrink-0 flex items-center space-x-3 group">
+            <Link to="/" className="flex-shrink-0 flex items-center space-x-3 group mr-8">
               <img  
                 className="h-12 w-auto transition-transform duration-300 group-hover:scale-110" 
                 alt={`${siteTitle} Logo`} src={logoUrl} />
-              <span className="text-2xl font-extrabold tracking-tight transition-colors duration-300" style={titleStyle}>
+              <span className="text-xl font-extrabold tracking-tight transition-colors duration-300" style={titleStyle}>
                 {mainTitle} <span style={lastWordStyle}>{lastWordTitle}</span>
               </span>
             </Link>
@@ -283,7 +242,22 @@ const Navbar = () => {
             >
               {theme === 'light' ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
             </Button>
-            <UserMenu onLinkClick={() => {}} currentUser={currentUser} handleLogout={handleLogout}/>
+            {currentUser ? (
+              <UserMenu onLinkClick={() => {}} currentUser={currentUser} handleLogout={handleLogout}/>
+            ) : (
+              <>
+                <Link to="/login">
+                  <Button variant="outline" className="text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800">
+                    Login
+                  </Button>
+                </Link>
+                <Link to="/register">
+                  <Button className="bg-primary hover:bg-primary/90 text-white">
+                    Register
+                  </Button>
+                </Link>
+              </>
+            )}
           </div>
 
           <div className="flex items-center md:hidden">

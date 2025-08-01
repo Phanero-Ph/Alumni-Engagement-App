@@ -8,8 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/components/ui/use-toast";
 import FormContainer from "@/components/auth/FormContainer";
-import { saveData, STORAGE_KEYS, fetchData } from "@/lib/storage";
-import { sampleAlumni } from "@/lib/sampleData";
+import { useAuth } from "@/contexts/SupabaseAuthContext";
 
 const LoginPage = () => {
   const [email, setEmail] = useState("");
@@ -19,6 +18,7 @@ const LoginPage = () => {
   const { toast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
+  const { login } = useAuth();
 
   const handleForgotPassword = () => {
     toast({
@@ -38,40 +38,23 @@ const LoginPage = () => {
     e.preventDefault();
     setIsLoading(true);
 
-    // Simulate network delay
-    await new Promise(resolve => setTimeout(resolve, 500));
-
     try {
-      const allUsers = fetchData(STORAGE_KEYS.ALUMNI) || sampleAlumni;
-      const user = allUsers.find(
-        (u) => u.email === email && u.password === password
-      );
+      const response = await login({ email, password });
 
-      if (user) {
-        saveData(STORAGE_KEYS.CURRENT_USER, user);
         toast({
           title: "Login successful",
-          description: `Welcome back, ${user.name || 'User'}!`,
+        description: `Welcome back, ${response.user.first_name || 'User'}!`,
           className: "bg-green-500 text-white",
         });
 
-        window.dispatchEvent(new CustomEvent('userUpdate', { detail: user }));
-        
-        const isAdmin = user.role === 'admin';
+      const isAdmin = response.user.role === 'admin';
         const from = location.state?.from?.pathname || (isAdmin ? '/admin' : '/');
         navigate(from, { replace: true });
-      } else {
-        toast({
-          title: "Login Failed",
-          description: "Invalid email or password.",
-          variant: "destructive",
-        });
-      }
     } catch (error) {
       console.error("Login process error:", error);
       toast({
-        title: "Login Error",
-        description: "An unexpected error occurred during login.",
+        title: "Login Failed",
+        description: error.message || "Invalid email or password.",
         variant: "destructive",
       });
     } finally {
@@ -99,7 +82,7 @@ const LoginPage = () => {
                 <Input
                   id="email"
                   type="email"
-                  placeholder="admin@example.com or user@example.com"
+                  placeholder="admin@test.com or user@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required

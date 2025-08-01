@@ -18,10 +18,10 @@ const EventInformationDisplay = ({ event, isPastEvent, formatDate, formatTime })
           <span className={`px-3 py-1 rounded-full text-sm font-medium text-white ${isPastEvent ? 'bg-gray-700' : 'bg-primary'}`}>
             {isPastEvent ? 'Past Event' : event.type}
           </span>
-          {event.fee > 0 && (
+          {parseFloat(event.fee || 0) > 0 && (
             <span className="bg-green-600 px-3 py-1 rounded-full text-sm font-medium text-white flex items-center">
               <DollarSign className="h-4 w-4 mr-1" />
-              {event.fee.toFixed(2)}
+              {parseFloat(event.fee || 0).toFixed(2)}
             </span>
           )}
         </div>
@@ -45,8 +45,8 @@ const EventInformationDisplay = ({ event, isPastEvent, formatDate, formatTime })
           <div className="flex items-center text-gray-600">
             <Users className="h-5 w-5 mr-2" />
             <span>
-              {event.attendees?.length || 0} {isPastEvent ? 'attended' : 'attending'} 
-              {event.checkedInAttendees?.length > 0 && ` (${event.checkedInAttendees.length} checked in)`}
+                              {event.attendees || 0} {isPastEvent ? 'attended' : 'attending'} 
+                              {event.checkedInAttendees > 0 && ` (${event.checkedInAttendees} checked in)`}
             </span>
           </div>
         </div>

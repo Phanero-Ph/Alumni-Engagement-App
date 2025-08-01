@@ -27,18 +27,58 @@ const COLORS = [
 ];
 
 const StatisticsCharts = ({ alumniStats }) => {
+  // Add a simple test render
+  if (!alumniStats) {
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+        <Card>
+          <CardHeader>
+            <CardTitle>Test - StatisticsCharts Component</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p>Component is rendering but no data provided</p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+  
   // Transform data for charts
   const prepareChartData = (data) => {
-    return Object.entries(data).map(([name, value]) => ({
+    if (!data || typeof data !== 'object') {
+      return [];
+    }
+    
+    const chartData = Object.entries(data).map(([name, value]) => ({
       name,
       value
     })).sort((a, b) => b.value - a.value);
+    return chartData;
   };
 
-  const facultyData = prepareChartData(alumniStats.faculty);
-  const departmentData = prepareChartData(alumniStats.department);
-  const graduationYearData = prepareChartData(alumniStats.graduationYear);
-  const countryData = prepareChartData(alumniStats.country);
+  const facultyData = prepareChartData(alumniStats?.faculty);
+  const departmentData = prepareChartData(alumniStats?.department);
+  const graduationYearData = prepareChartData(alumniStats?.graduationYear);
+  const countryData = prepareChartData(alumniStats?.country);
+  
+  // Check if we have any data to display
+  const hasData = facultyData.length > 0 || departmentData.length > 0 || 
+                  graduationYearData.length > 0 || countryData.length > 0;
+
+  if (!hasData) {
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+        <Card>
+          <CardHeader>
+            <CardTitle>Statistics Charts</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-gray-500">No data available to display charts.</p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   const CustomTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {

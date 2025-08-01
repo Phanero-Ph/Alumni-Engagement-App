@@ -17,6 +17,7 @@ const AdminAlumniTab = ({ alumni, onExportAlumni, onShowImportDialog, onUserUpda
   const [selectedUserForPasswordReset, setSelectedUserForPasswordReset] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [chapters, setChapters] = useState(defaultChapters);
+  const [showCreateUserDialog, setShowCreateUserDialog] = useState(false);
 
   useEffect(() => {
     const loadChapters = async () => {
@@ -84,6 +85,12 @@ const AdminAlumniTab = ({ alumni, onExportAlumni, onShowImportDialog, onUserUpda
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
+            <Button
+              onClick={() => setShowCreateUserDialog(true)}
+              className="bg-green-600 hover:bg-green-700 text-white w-full sm:w-auto"
+            >
+              + Create User
+            </Button>
             <Button 
               onClick={onShowImportDialog} 
               variant="outline"
@@ -167,6 +174,17 @@ const AdminAlumniTab = ({ alumni, onExportAlumni, onShowImportDialog, onUserUpda
           onPasswordReset={() => {
             if (onUserUpdate) onUserUpdate(); 
             handleResetPasswordDialogClose();
+          }}
+        />
+      )}
+      {showCreateUserDialog && (
+        <UserEditDialog
+          isOpen={showCreateUserDialog}
+          onClose={() => setShowCreateUserDialog(false)}
+          user={null}
+          onUserUpdate={() => {
+            if (onUserUpdate) onUserUpdate();
+            setShowCreateUserDialog(false);
           }}
         />
       )}

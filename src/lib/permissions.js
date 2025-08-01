@@ -1,9 +1,10 @@
 
 import { fetchData, getCurrentUserFromStorage, STORAGE_KEYS } from "@/lib/storage";
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useAuth } from '@/contexts/SupabaseAuthContext';
 
 export const DEFAULT_ROLES_CONFIG = {
-  "Super Admin": { isSystemRole: true, permissions: ["manage_all"] },
+  "Super Admin": { isSystemRole: true, permissions: ["manage_all", "manage_surveys"] },
   "Alumni Directory Manager": { permissions: ["manage_users", "upload_users", "download_users", "edit_user_profiles"] },
   "Events Creator": { permissions: ["manage_events", "create_events", "check_in_events"] },
   "Events Check-in Staff": { permissions: ["check_in_events"] },
@@ -14,6 +15,7 @@ export const DEFAULT_ROLES_CONFIG = {
   "Community Hub Moderator": { permissions: ["moderate_community"] },
   "Clearance Approver": { permissions: ["approve_clearance"] },
   "Elections Manager": { permissions: ["manage_elections"] },
+  "Survey Manager": { permissions: ["manage_surveys"] },
 };
 
 export const PERMISSIONS = {
@@ -34,6 +36,7 @@ export const PERMISSIONS = {
   ASSIGN_ADMIN_ROLES: "assign_admin_roles",
   MANAGE_ADMIN_ROLES: "manage_admin_roles",
   MANAGE_ELECTIONS: "manage_elections",
+  MANAGE_SURVEYS: "manage_surveys",
 };
 
 export const ALL_PERMISSIONS_LIST = Object.values(PERMISSIONS);
@@ -57,11 +60,12 @@ const getDynamicRolesConfig = () => {
 };
 
 export const hasPermission = (user, permissionName) => {
-  if (!user || user.role !== "admin") {
+  if (!user || !user.role || user.role !== "admin") {
     return false;
   }
 
-  let effectiveAdminRole = user.adminRole;
+  // Handle both old and new data structures
+  let effectiveAdminRole = user.adminRole || user.admin_role;
   const rolesConfig = getDynamicRolesConfig();
   
   if (!effectiveAdminRole) {
@@ -81,33 +85,12 @@ export const hasPermission = (user, permissionName) => {
 };
 
 export const usePermissions = () => {
-  const [currentUser, setCurrentUser] = useState(() => getCurrentUserFromStorage());
-
-  useEffect(() => {
-    const handleUserUpdatedEvent = (event) => {
-      if (event.type === 'userUpdated' && event.detail !== undefined) {
-        setCurrentUser(event.detail);
-      }
-    };
-    
-    window.addEventListener('userUpdated', handleUserUpdatedEvent);
-
-    const handleStorageEvent = (event) => {
-      if (event.key === STORAGE_KEYS.CURRENT_USER) {
-        setCurrentUser(getCurrentUserFromStorage());
-      }
-    };
-    window.addEventListener('storage', handleStorageEvent);
-
-    return () => {
-      window.removeEventListener('userUpdated', handleUserUpdatedEvent);
-      window.removeEventListener('storage', handleStorageEvent);
-    };
-  }, []);
-  
+  const authContext = useAuth();
+  const currentUser = authContext?.user || null;
   const memoizedDynamicRoles = useMemo(() => getDynamicRolesConfig(), []);
 
   const checkPermission = useCallback((permissionName) => {
+    if (!currentUser) return false;
     return hasPermission(currentUser, permissionName);
   }, [currentUser, memoizedDynamicRoles]);
 
@@ -120,13 +103,10 @@ export const usePermissions = () => {
   }, [memoizedDynamicRoles]);
 
   return {
-    currentUser,
     hasPermission: checkPermission,
     getRoles,
     getRolePermissions,
-    ROLES: memoizedDynamicRoles, 
-    PERMISSIONS,
-    ALL_PERMISSIONS_LIST,
+    currentUser: currentUser || null
   };
 };
 

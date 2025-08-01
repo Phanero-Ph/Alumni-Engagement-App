@@ -23,6 +23,7 @@ const ElectionsPage = lazy(() => import("@/pages/ElectionsPage"));
 const ElectionDetailsPage = lazy(() => import("@/pages/ElectionDetailsPage"));
 const ProtectedRoute = lazy(() => import("@/components/auth/ProtectedRoute"));
 const AdminRoute = lazy(() => import("@/components/auth/AdminRoute"));
+const JobDetailsPage = lazy(() => import("@/pages/JobDetailsPage"));
 
 const AppRoutes = () => (
   <Routes>
@@ -33,6 +34,7 @@ const AppRoutes = () => (
     <Route path="/events/:id" element={<EventDetailsPage />} />
     <Route path="/news" element={<NewsPage />} />
     <Route path="/news/:id" element={<NewsArticlePage />} />
+    <Route path="/jobs/:id" element={<JobDetailsPage />} />
 
     <Route path="/directory" element={<ProtectedRoute><DirectoryPage /></ProtectedRoute>} />
     <Route path="/profile/:id" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />

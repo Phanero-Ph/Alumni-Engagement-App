@@ -58,7 +58,7 @@ const AlumniCard = ({ person }) => {
                 <p className="text-sm text-gray-600 line-clamp-3 mb-4">{person.bio}</p>
             )}
 
-            {person.skills && person.skills.length > 0 && (
+            {person.skills && Array.isArray(person.skills) && person.skills.length > 0 && (
               <div className="mb-4">
                 <div className="flex flex-wrap gap-2">
                   {person.skills.slice(0, 3).map((skill, index) => (

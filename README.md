@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 
 # Alumni Engagement App - Developer Documentation
 
@@ -248,3 +249,6 @@ The next major feature planned is an **Elections Module**.
     -   Initial release of the Alumni Engagement App.
     -   Core features implemented: Auth, Directory, Events, Jobs, Community, Surveys, News, and Admin Panel.
     -   Supabase integration for backend and database.
+=======
+# Alumni-Engagement-App
+>>>>>>> 36d8cebf28f59f4551636500e639693ca0ca9920

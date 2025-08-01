@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auto Login</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .container {
+            text-align: center;
+            padding: 2rem;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        .credentials {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 1rem;
+            border-radius: 5px;
+            margin: 1rem 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔐 Auto Login</h1>
+        <p>Click the button below to automatically log in with the test account:</p>
+        
+        <div class="credentials">
+            <strong>Email:</strong> wuesepraise@gmail.com<br>
+            <strong>Password:</strong> 123456
+        </div>
+        
+        <button onclick="autoLogin()">🚀 Auto Login</button>
+        <button onclick="goToCommunity()">📱 Go to Community</button>
+        
+        <p style="margin-top: 2rem; font-size: 14px; opacity: 0.8;">
+            After logging in, you'll be redirected to the community page where you can create posts.
+        </p>
+    </div>
+
+    <script>
+        async function autoLogin() {
+            try {
+                const response = await fetch('http://localhost:3002/api/auth/login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        email: 'wuesepraise@gmail.com',
+                        password: '123456'
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (data.token) {
+                    // Store the token and user data
+                    localStorage.setItem('auth_token', data.token);
+                    localStorage.setItem('current_user', JSON.stringify(data.user));
+                    
+                    // Dispatch user update event
+                    window.dispatchEvent(new CustomEvent('userUpdate'));
+                    
+                    alert('✅ Login successful! Redirecting to community page...');
+                    window.location.href = 'http://localhost:5173/community';
+                } else {
+                    alert('❌ Login failed: ' + (data.error || 'Unknown error'));
+                }
+            } catch (error) {
+                alert('❌ Error: ' + error.message);
+            }
+        }
+
+        function goToCommunity() {
+            window.location.href = 'http://localhost:5173/community';
+        }
+    </script>
+</body>
+</html> 

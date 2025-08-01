@@ -7,10 +7,11 @@ export const defaultPlatformSettings = {
     { id: "home", name: "Home", path: "/", isVisible: true, order: 1 },
     { id: "directory", name: "Alumni Directory", path: "/directory", isVisible: true, order: 2, showWhenLoggedIn: true },
     { id: "events", name: "Events", path: "/events", isVisible: true, order: 3 },
-    { id: "jobs", name: "Job Board", path: "/jobs", isVisible: true, order: 4, showWhenLoggedIn: true },
+    { id: "jobs", name: "Board", path: "/jobs", isVisible: true, order: 4, showWhenLoggedIn: true },
     { id: "news", name: "News", path: "/news", isVisible: true, order: 5 },
     { id: "community", name: "Community", path: "/community", isVisible: true, order: 6, showWhenLoggedIn: true },
     { id: "elections", name: "Elections", path: "/elections", isVisible: true, order: 7, showWhenLoggedIn: true },
+    { id: "surveys", name: "Surveys", path: "/surveys", isVisible: true, order: 8, showWhenLoggedIn: true },
     { id: "admin", name: "Admin", path: "/admin", isVisible: true, order: 99, isAdminOnly: true }
   ],
   giveButtonConfig: {

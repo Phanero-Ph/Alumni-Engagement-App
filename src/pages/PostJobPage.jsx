@@ -20,6 +20,9 @@ const PostJobPage = () => {
     description: "",
     requirements: "",
     applicationLink: "",
+    salary_range: "",
+    contact_email: "",
+    application_deadline: "",
   });
 
   const handleSubmit = async (e) => {
@@ -36,16 +39,29 @@ const PostJobPage = () => {
     }
 
     const newJob = {
-      ...formData,
-      id: `job_${Date.now()}`,
+      title: formData.title,
+      company: formData.company,
+      location: formData.location,
+      description: formData.description,
       requirements: formData.requirements.split('\n').filter(req => req.trim()),
-      postedDate: new Date().toISOString(),
-      posterId: currentUser.id,
-      posterName: currentUser.name,
+      application_link: formData.applicationLink,
+      salary_range: formData.salary_range,
+      contact_email: formData.contact_email,
+      application_deadline: formData.application_deadline,
+      posted_by: currentUser.id,
     };
 
     try {
-      await saveData(STORAGE_KEYS.JOBS, newJob);
+      const token = localStorage.getItem('auth_token');
+      const response = await fetch('http://localhost:3002/api/jobs', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(newJob),
+      });
+      if (!response.ok) throw new Error('Failed to post job');
       toast({
         title: "Success",
         description: "Job posted successfully!",
@@ -138,6 +154,27 @@ const PostJobPage = () => {
             </div>
 
             <div>
+              <label className="block text-sm font-medium mb-2">Salary Range</label>
+              <Input
+                name="salary_range"
+                value={formData.salary_range}
+                onChange={handleChange}
+                placeholder="e.g. $50,000 - $70,000 or Negotiable"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Contact Email</label>
+              <Input
+                name="contact_email"
+                type="email"
+                value={formData.contact_email}
+                onChange={handleChange}
+                placeholder="Enter contact email for applicants"
+                required
+              />
+            </div>
+
+            <div>
               <label className="block text-sm font-medium mb-2">Application Link (Optional)</label>
               <Input
                 name="applicationLink"
@@ -145,6 +182,18 @@ const PostJobPage = () => {
                 value={formData.applicationLink}
                 onChange={handleChange}
                 placeholder="Enter application URL"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium mb-2">Application Deadline</label>
+              <Input
+                name="application_deadline"
+                type="date"
+                value={formData.application_deadline}
+                onChange={handleChange}
+                min={new Date().toISOString().split('T')[0]}
+                placeholder="Select application deadline"
               />
             </div>
 

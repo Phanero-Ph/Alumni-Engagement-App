@@ -42,13 +42,10 @@ const GuestRSVPDialog = ({ isOpen, onClose, onSubmit, event }) => {
         throw new Error("Please fill in all required fields for each guest");
       }
 
-      // Submit all guests with combined payment amount
+      // Submit each guest individually
       for (const guest of guests) {
-        await onSubmit({
-          ...guest,
-          paymentAmount: totalAmount,
-          totalGuests: guests.length
-        });
+        console.log('🔍 [GuestRSVPDialog] Submitting guest:', guest);
+        await onSubmit(guest);
       }
 
       onClose();
@@ -56,9 +53,10 @@ const GuestRSVPDialog = ({ isOpen, onClose, onSubmit, event }) => {
 
       toast({
         title: "Success",
-        description: `Successfully added ${guests.length} guest${guests.length > 1 ? 's' : ''}`,
+        description: `Successfully added ${guests.length} guest${guests.length > 1 ? 's' : ''} to the event`,
       });
     } catch (error) {
+      console.error('🔍 [GuestRSVPDialog] Error submitting guests:', error);
       toast({
         title: "Error",
         description: error.message || "Failed to add guests",
@@ -79,10 +77,22 @@ const GuestRSVPDialog = ({ isOpen, onClose, onSubmit, event }) => {
               {totalGuests} guest{totalGuests !== 1 ? 's' : ''} selected
             </span>
           </DialogTitle>
-          {event?.fee > 0 && (
-            <DialogDescription className="text-sm text-muted-foreground">
-              Event fee: ${event.fee.toFixed(2)} per person
-            </DialogDescription>
+          {parseFloat(event?.fee || 0) > 0 && (
+            <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+              <div className="flex items-center justify-between text-sm">
+                <span className="flex items-center">
+                  <Users className="h-4 w-4 mr-2" />
+                  Total Payment (You + {totalGuests} guest{totalGuests !== 1 ? 's' : ''})
+                </span>
+                <span className="flex items-center font-semibold">
+                  <DollarSign className="h-4 w-4" />
+                  {totalAmount.toFixed(2)}
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 mt-2">
+                You'll pay the total amount for yourself and all guests in one transaction
+              </p>
+            </div>
           )}
         </DialogHeader>
 

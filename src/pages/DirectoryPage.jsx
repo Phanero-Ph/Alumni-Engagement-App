@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Search, Filter, Loader2, XCircle, ListFilter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { fetchData, STORAGE_KEYS, getCurrentUserFromStorage } from "@/lib/storage";
+import { getCurrentUserFromStorage } from "@/lib/storage";
+import { usersAPI } from "@/lib/api";
 import AlumniCard from "@/components/directory/AlumniCard";
 import DirectoryFilters from "@/components/directory/DirectoryFilters";
 import useAlumniFilter from "@/hooks/useAlumniFilter";
@@ -96,7 +97,7 @@ const DirectoryResults = ({ isLoading, error, filteredAlumni, alumniCount, onRes
         </motion.div>
       ) : (
         <div className="text-center py-16 bg-white dark:bg-slate-800 shadow-xl rounded-lg p-10 border border-gray-200 dark:border-slate-700">
-          <img  alt="No results found illustration" class="mx-auto h-40 w-40 text-gray-400 dark:text-slate-500 mb-6" src="https://images.unsplash.com/photo-1682624400764-d2c9eaeae972" />
+          <img  alt="No results found illustration" className="mx-auto h-40 w-40 text-gray-400 dark:text-slate-500 mb-6" src="https://images.unsplash.com/photo-1682624400764-d2c9eaeae972" />
           <h3 className="text-2xl font-semibold text-gray-800 dark:text-gray-100 mb-3">
             {hasActiveFiltersOrSearch ? "No Alumni Match Your Criteria" : "No Alumni Profiles Found"}
           </h3>
@@ -147,10 +148,62 @@ const DirectoryPage = () => {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await fetchData(STORAGE_KEYS.ALUMNI);
-      if (Array.isArray(data)) {
-        const visibleAlumni = data.filter(user => user.userType !== 'admin');
-        setInitialAlumniData(visibleAlumni);
+      const response = await usersAPI.getAlumniDirectory();
+      
+      if (response.alumni && Array.isArray(response.alumni)) {
+        // Transform the API data to match the expected format
+        const transformedAlumni = response.alumni.map(user => {
+          // Parse skills properly
+          let skills = [];
+          if (user.skills) {
+            if (Array.isArray(user.skills)) {
+              skills = user.skills;
+            } else if (typeof user.skills === 'string') {
+              try {
+                const parsed = JSON.parse(user.skills);
+                if (Array.isArray(parsed)) {
+                  skills = parsed;
+                } else if (typeof parsed === 'object') {
+                  skills = Object.values(parsed);
+                }
+              } catch (error) {
+                // Handle malformed JSON by manually parsing
+                try {
+                  const skillsString = user.skills.replace(/^\{|\}$/g, '');
+                  const skillsArray = skillsString.split(',').map(skill => 
+                    skill.trim().replace(/^"|"$/g, '') // Remove quotes
+                  ).filter(skill => skill.length > 0);
+                  skills = skillsArray;
+                } catch (manualError) {
+                  console.log('Failed to parse skills for user:', user.id, manualError);
+                  skills = [];
+                }
+              }
+            }
+          }
+
+          return {
+            id: user.id,
+            name: `${user.first_name || ''} ${user.last_name || ''}`.trim(),
+            email: user.email,
+            faculty: user.faculty || 'Not specified',
+            department: user.department || 'Not specified',
+            graduationYear: user.graduation_year || 'Not specified',
+            matricNumber: user.matric_number || 'Not specified',
+            bio: user.bio || 'No bio available',
+            profilePicture: user.profile_picture || `https://source.unsplash.com/random/100x100?person=${user.id}`,
+            contactInfo: user.contact_info || {},
+            professionalInfo: user.professional_info || {},
+            skills: skills,
+            role: user.role,
+            status: user.status,
+            createdAt: user.created_at,
+            // Add legacy fields for compatibility
+            userType: user.role === 'admin' ? 'admin' : 'alumni',
+            alumniStatus: user.status,
+          };
+        });
+        setInitialAlumniData(transformedAlumni);
       } else {
         setInitialAlumniData([]);
       }

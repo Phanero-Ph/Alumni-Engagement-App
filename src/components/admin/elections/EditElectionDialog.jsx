@@ -9,6 +9,8 @@ import { useToast } from '@/components/ui/use-toast';
 import { Loader2, PlusCircle, Trash2 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { fetchData, saveData, STORAGE_KEYS } from '@/lib/storage';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { CardDescription } from '@/components/ui/card';
 
 const EditElectionDialog = ({ isOpen, onClose, election, onSave }) => {
     const [title, setTitle] = useState('');
@@ -22,8 +24,71 @@ const EditElectionDialog = ({ isOpen, onClose, election, onSave }) => {
     const { toast } = useToast();
 
     useEffect(() => {
-        const alumniData = fetchData(STORAGE_KEYS.ALUMNI) || [];
-        setAllAlumni(alumniData.map(a => ({ id: a.id, name: `${a.first_name} ${a.surname}` })));
+        console.log('EditElectionDialog - useEffect called, election:', election); // Debug log
+        
+        // Debug function to check all users
+        const debugAllUsers = async () => {
+            try {
+                const token = localStorage.getItem('auth_token');
+                const response = await fetch('http://localhost:3002/api/users/debug/all-users', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    console.log('DEBUG - All users in database:', data);
+                }
+            } catch (error) {
+                console.error('Debug error:', error);
+            }
+        };
+        
+        // Call debug function
+        debugAllUsers();
+        
+        // Fetch alumni from database
+        const fetchAlumni = async () => {
+            try {
+                const token = localStorage.getItem('auth_token');
+                const response = await fetch('http://localhost:3002/api/users/alumni/candidates', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    const alumniData = data.users || [];
+                    console.log('Raw alumni data from API:', alumniData); // Debug log
+                    console.log('Number of alumni fetched:', alumniData.length); // Debug log
+                    
+                    const processedAlumni = alumniData.map(a => ({ 
+                        id: a.id, 
+                        name: `${a.first_name || ''} ${a.last_name || ''}`.trim() || 'Unknown User',
+                        profile_picture: a.profile_picture || null,
+                        email: a.email || ''
+                    }));
+                    
+                    console.log('Processed alumni data:', processedAlumni); // Debug log
+                    setAllAlumni(processedAlumni);
+                } else {
+                    console.error('Failed to fetch alumni:', response.status, response.statusText);
+                }
+            } catch (error) {
+                console.error('Error fetching alumni:', error);
+                toast({
+                    title: 'Error',
+                    description: 'Failed to load alumni data',
+                    variant: 'destructive'
+                });
+            }
+        };
+
+        fetchAlumni();
 
         if (election) {
             setTitle(election.title);
@@ -37,10 +102,10 @@ const EditElectionDialog = ({ isOpen, onClose, election, onSave }) => {
             setDescription('');
             setStartDate('');
             setEndDate('');
-            setStatus('draft');
+            setStatus('active');
             setPositions([]);
         }
-    }, [election]);
+    }, [election, toast]);
 
     const handlePositionChange = (index, field, value) => {
         const newPositions = [...positions];
@@ -58,8 +123,10 @@ const EditElectionDialog = ({ isOpen, onClose, election, onSave }) => {
     };
 
     const handleCandidateChange = (posIndex, candIndex, field, value) => {
+        console.log('handleCandidateChange called:', { posIndex, candIndex, field, value }); // Debug log
         const newPositions = [...positions];
         newPositions[posIndex].candidates[candIndex][field] = value;
+        console.log('Updated positions:', newPositions); // Debug log
         setPositions(newPositions);
     };
 
@@ -68,7 +135,13 @@ const EditElectionDialog = ({ isOpen, onClose, election, onSave }) => {
         if(!newPositions[posIndex].candidates) {
             newPositions[posIndex].candidates = [];
         }
-        newPositions[posIndex].candidates.push({ id: uuidv4(), alumni_id: '', bio: '', manifesto: '' });
+        newPositions[posIndex].candidates.push({ 
+            id: uuidv4(), 
+            alumni_id: '', 
+            bio: '', 
+            manifesto: '' 
+        });
+        console.log('Added new candidate:', newPositions[posIndex].candidates);
         setPositions(newPositions);
     };
 
@@ -78,40 +151,100 @@ const EditElectionDialog = ({ isOpen, onClose, election, onSave }) => {
         setPositions(newPositions);
     };
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
+        console.log('EditElectionDialog - handleSubmit called'); // Debug log
         setLoading(true);
 
-        const elections = fetchData(STORAGE_KEYS.ELECTIONS) || [];
+        try {
+            const token = localStorage.getItem('auth_token');
+            if (!token) {
+                throw new Error('Authentication token not found');
+            }
         
         const electionData = {
-            id: election?.id || uuidv4(),
             title,
             description,
             start_date: startDate,
             end_date: endDate,
-            status,
-            positions,
-            created_at: election?.created_at || new Date().toISOString(),
-            updated_at: new Date().toISOString(),
+                status
         };
 
-        let updatedElections;
+            let response;
         if (election) {
-            updatedElections = elections.map(e => e.id === election.id ? electionData : e);
+                // Update existing election
+                response = await fetch(`http://localhost:3002/api/elections/${election.id}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify(electionData)
+                });
         } else {
-            updatedElections = [...elections, electionData];
-        }
+                // Create new election
+                response = await fetch('http://localhost:3002/api/elections', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify(electionData)
+                });
+            }
 
-        saveData(STORAGE_KEYS.ELECTIONS, updatedElections);
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.error || 'Failed to save election');
+            }
+
+            const result = await response.json();
+            console.log('EditElectionDialog - Save result:', result);
+
+            // Add candidates for each position
+            if (positions.length > 0) {
+                for (const position of positions) {
+                    if (position.candidates && position.candidates.length > 0) {
+                        for (const candidate of position.candidates) {
+                            if (candidate.alumni_id) {
+                                const candidateResponse = await fetch(`http://localhost:3002/api/elections/${result.election.id}/candidates`, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'Authorization': `Bearer ${token}`
+                                    },
+                                    body: JSON.stringify({
+                                        user_id: parseInt(candidate.alumni_id),
+                                        position: position.title,
+                                        manifesto: candidate.manifesto || ''
+                                    })
+                                });
+                                
+                                if (!candidateResponse.ok) {
+                                    console.error('Failed to add candidate:', await candidateResponse.text());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         
         toast({
             title: 'Election Saved',
             description: `Successfully ${election ? 'updated' : 'created'} election.`,
         });
         
+        } catch (error) {
+            console.error('Save election error:', error);
+            toast({
+                title: 'Error',
+                description: error.message || 'Failed to save election',
+                variant: 'destructive'
+            });
+        } finally {
         setLoading(false);
         onSave();
+        }
     };
 
     return (
@@ -175,19 +308,69 @@ const EditElectionDialog = ({ isOpen, onClose, election, onSave }) => {
                                         <div className="mt-4">
                                             <h5 className="font-medium mb-2 text-sm">Candidates</h5>
                                             <div className="space-y-2">
-                                            {(pos.candidates || []).map((cand, candIndex) => (
-                                                <div key={cand.id} className="flex items-center gap-2">
-                                                    <Select onValueChange={(val) => handleCandidateChange(posIndex, candIndex, 'alumni_id', val)} defaultValue={cand.alumni_id}>
-                                                        <SelectTrigger><SelectValue placeholder="Select Alumni" /></SelectTrigger>
+                                            {(pos.candidates || []).map((cand, candIndex) => {
+                                                const selectedAlumni = allAlumni.find(al => al.id === parseInt(cand.alumni_id));
+                                                console.log('Candidate data:', cand, 'Selected alumni:', selectedAlumni, 'All alumni count:', allAlumni.length);
+                                                return (
+                                                <div key={cand.id} className="p-3 border rounded-md bg-gray-50 dark:bg-gray-800">
+                                                    <div className="flex items-center gap-3 mb-2">
+                                                        {selectedAlumni ? (
+                                                            <>
+                                                                <Avatar className="h-10 w-10">
+                                                                    <AvatarImage src={selectedAlumni.profile_picture} />
+                                                                    <AvatarFallback>
+                                                                        {selectedAlumni.name.split(' ').map(n => n.charAt(0)).join('')}
+                                                                    </AvatarFallback>
+                                                                </Avatar>
+                                                                <div className="flex-1">
+                                                                    <div className="font-medium text-sm">{selectedAlumni.name}</div>
+                                                                    <div className="text-xs text-gray-500">{selectedAlumni.email}</div>
+                                                                </div>
+                                                            </>
+                                                        ) : (
+                                                            <div className="text-sm text-gray-500">No candidate selected</div>
+                                                        )}
+                                                        <Button type="button" variant="outline" size="icon" onClick={() => removeCandidate(posIndex, candIndex)} className="text-red-500 border-red-500 hover:bg-red-50">
+                                                            <Trash2 className="h-4 w-4" />
+                                                        </Button>
+                                                    </div>
+                                                    <Select 
+                                                        value={cand.alumni_id ? cand.alumni_id.toString() : ""} 
+                                                        onValueChange={(val) => handleCandidateChange(posIndex, candIndex, 'alumni_id', val)}
+                                                    >
+                                                        <SelectTrigger className="w-full">
+                                                            {selectedAlumni ? (
+                                                                <div className="flex items-center gap-2 w-full">
+                                                                    <Avatar className="h-6 w-6">
+                                                                        <AvatarImage src={selectedAlumni.profile_picture} />
+                                                                        <AvatarFallback>
+                                                                            {selectedAlumni.name.split(' ').map(n => n.charAt(0)).join('')}
+                                                                        </AvatarFallback>
+                                                                    </Avatar>
+                                                                    <span className="font-medium flex-1 text-left">{selectedAlumni.name}</span>
+                                                                </div>
+                                                            ) : (
+                                                                <span className="text-gray-500">Select Alumni</span>
+                                                            )}
+                                                        </SelectTrigger>
                                                         <SelectContent>
-                                                            {allAlumni.map(al => <SelectItem key={al.id} value={al.id}>{al.name}</SelectItem>)}
+                                                            {allAlumni.map(al => (
+                                                                <SelectItem key={al.id} value={al.id.toString()}>
+                                                                    <div className="flex items-center gap-2">
+                                                                        <Avatar className="h-6 w-6">
+                                                                            <AvatarImage src={al.profile_picture} />
+                                                                            <AvatarFallback>
+                                                                                {al.name.split(' ').map(n => n.charAt(0)).join('')}
+                                                                            </AvatarFallback>
+                                                                        </Avatar>
+                                                                        <span>{al.name}</span>
+                                                                    </div>
+                                                                </SelectItem>
+                                                            ))}
                                                         </SelectContent>
                                                     </Select>
-                                                    <Button type="button" variant="outline" size="icon" onClick={() => removeCandidate(posIndex, candIndex)} className="text-red-500 border-red-500 hover:bg-red-50">
-                                                        <Trash2 className="h-4 w-4" />
-                                                    </Button>
                                                 </div>
-                                            ))}
+                                            )})}
                                             </div>
                                             <Button type="button" variant="outline" size="sm" onClick={() => addCandidate(posIndex)} className="mt-2">
                                                 <PlusCircle className="mr-2 h-4 w-4" /> Add Candidate
